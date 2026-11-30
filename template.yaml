@@ -117,10 +117,10 @@ Parameters:
       The first URL is the DefaultRedirectURI.
   OpenTelemetryJavaLayerVersion:
     Type: Number
-    Default: 19
+    Default: 20
     Description: >-
       Version of the AWS Distro for OpenTelemetry Java layer (AWSOpenTelemetryDistroJava) that traces
-      the Cognito triggers; 19 is ADOT Java v2.32.0.
+      the Cognito triggers; 20 is ADOT Java v2.33.0.
 
 Mappings:
   Constants:

@@ -232,7 +232,7 @@ paths:
             - "https://api.nva.unit.no/scopes/third-party/publication-upsert"
             - "https://api.nva.unit.no/scopes/third-party/approval-upsert"
             - "https://api.nva.unit.no/scopes/third-party/person-lookup-by-nin"
-            - "https://api.nva.unit.no/scopes/third-party/person-upsert"
+            - "https://api.nva.unit.no/scopes/third-party/employment-upsert"
       responses:
         "200":
           description: Returns the externalClient

@@ -1870,8 +1870,8 @@ Resources:
           ScopeName: approval-upsert
         - ScopeDescription: Look up person by national identity number
           ScopeName: person-lookup-by-nin
-        - ScopeDescription: Person and employment write/update
-          ScopeName: person-upsert
+        - ScopeDescription: Employment write/update
+          ScopeName: employment-upsert
       UserPoolId: !Ref ExternalUserPool
 
   BackendApplicationClient:

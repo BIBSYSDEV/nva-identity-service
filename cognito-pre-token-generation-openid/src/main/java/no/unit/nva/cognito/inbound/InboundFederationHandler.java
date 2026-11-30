@@ -97,8 +97,14 @@ public class InboundFederationHandler
         defaultIdentityService(DEFAULT_DYNAMO_CLIENT),
         CristinPersonRegistry.defaultPersonRegistry(),
         Clock.systemUTC());
+    primeClients();
+  }
+
+  @JacocoGenerated
+  private void primeClients() {
+    var initializationType = new Environment().readEnv(ClientPriming.INITIALIZATION_TYPE_VARIABLE);
     new ClientPriming(personRegistry, identityService, customerService, clock)
-        .primeFor(new Environment().readEnv(ClientPriming.INITIALIZATION_TYPE_VARIABLE));
+        .primeFor(initializationType);
   }
 
   public InboundFederationHandler(

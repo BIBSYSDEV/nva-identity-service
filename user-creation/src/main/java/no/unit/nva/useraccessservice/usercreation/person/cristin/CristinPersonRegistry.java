@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.commons.json.JsonUtils;
@@ -90,6 +91,12 @@ public final class CristinPersonRegistry implements PersonRegistry {
   private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(4);
 
   /**
+   * How old the customer list may get in a login, where each call counts. A new or removed customer
+   * is seen within this time.
+   */
+  public static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ofMinutes(15);
+
+  /**
    * Time limit for the priming call, connecting included. Priming normally runs before any login,
    * but a runtime restarted after a timeout initializes again inside the next login.
    */
@@ -130,8 +137,13 @@ public final class CristinPersonRegistry implements PersonRegistry {
     this.requestTimeout = requestTimeout;
   }
 
+  /**
+   * The registry matches affiliations to customers in a customer list read again once it is older
+   * than {@code customerListMaxAge}; a new or removed customer is seen within that time.
+   */
   @JacocoGenerated
-  public static PersonRegistry defaultPersonRegistry(CustomerService customerService) {
+  public static PersonRegistry defaultPersonRegistry(
+      CustomerService customerService, Duration customerListMaxAge) {
     var defaultRequestHeaders =
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
     return personRegistry(
@@ -140,7 +152,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         ServiceConstants.API_DOMAIN,
         defaultRequestHeaders,
         new SecretsReader(),
-        customerService,
+        new CustomerOrganizations(customerService, Clock.systemUTC(), customerListMaxAge),
         DEFAULT_REQUEST_TIMEOUT);
   }
 
@@ -165,7 +177,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       SecretsReader secretsReader,
-      CustomerService customerService,
+      CustomerOrganizations customerOrganizations,
       Duration requestTimeout) {
     var credentials = CristinCredentialsHolder.readAheadFrom(secretsReader);
     return new CristinPersonRegistry(
@@ -174,7 +186,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         apiDomain,
         defaultRequestHeaders,
         credentials,
-        new CustomerOrganizations(customerService, Clock.systemUTC()),
+        customerOrganizations,
         requestTimeout);
   }
 
@@ -209,7 +221,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         apiDomain,
         defaultRequestHeaders,
         secretsReader,
-        customerService,
+        new CustomerOrganizations(customerService, Clock.systemUTC(), CUSTOMER_LIST_MAX_AGE),
         requestTimeout);
   }
 
@@ -250,13 +262,12 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   /**
-   * Reads the customer list, and calls the root of the API on a client of its own, closed afterwards
-   * so that no connection is kept. The root answers 401 to wrong credentials, so the logged status
-   * tells whether they work. A failure is left to the caller to log.
+   * Calls the root of the API on a client of its own, closed afterwards so that no connection is
+   * kept. The root answers 401 to wrong credentials, so the logged status tells whether they work.
+   * A failure is left to the caller to log.
    */
   @Override
   public void prime() {
-    customerOrganizations.read();
     try (var primingClient = newHttpClient()) {
       var request = createGetRequest(cristinBaseUri, PRIMING_TIMEOUT);
       var response =
@@ -314,15 +325,14 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   private Person asPerson(CristinPerson cristinPerson) {
-
+    var customers = customerOrganizations.current();
     var personAffiliations =
         cristinPerson.getAffiliations().stream()
             .filter(CristinAffiliation::isActive)
-            .map(this::collectAffiliation)
+            .map(affiliation -> collectAffiliation(customers, affiliation))
             .flatMap(Optional::stream)
             .collect(
-                Collectors.groupingBy(
-                    GenericPair::getLeft, mapping(GenericPair::getRight, toList())))
+                Collectors.groupingBy(Map.Entry::getKey, mapping(Map.Entry::getValue, toList())))
             .entrySet()
             .stream()
             .map(a -> new Affiliation(a.getKey(), a.getValue()))
@@ -369,11 +379,12 @@ public final class CristinPersonRegistry implements PersonRegistry {
    * the institution number, with no call to Cristin, also keeps an affiliation at a discontinued
    * institution from counting at the institution Cristin redirects it to (NP-51008).
    */
-  private Optional<GenericPair<URI>> collectAffiliation(CristinAffiliation cristinAffiliation) {
-    return customerOrganizations
+  private Optional<Map.Entry<URI, URI>> collectAffiliation(
+      CustomerOrganizations.Snapshot customers, CristinAffiliation cristinAffiliation) {
+    return customers
         .forInstitution(cristinAffiliation.getInstitution().getId())
         .map(organizationId ->
-            new GenericPair<>(
+            Map.entry(
                 organizationId,
                 generateCristinIdForOrganization(cristinAffiliation.getUnit().getId())));
   }
@@ -543,24 +554,5 @@ public final class CristinPersonRegistry implements PersonRegistry {
    */
   private static String maskSensitiveData(URI uri) {
     return maskNumbers(uri.toString().replaceAll(NATIONAL_ID_PARAMETER, MASKED_PARAMETER));
-  }
-
-  private static class GenericPair<T> {
-
-    private final T left;
-    private final T right;
-
-    GenericPair(T left, T right) {
-      this.left = left;
-      this.right = right;
-    }
-
-    T getLeft() {
-      return left;
-    }
-
-    T getRight() {
-      return right;
-    }
   }
 }

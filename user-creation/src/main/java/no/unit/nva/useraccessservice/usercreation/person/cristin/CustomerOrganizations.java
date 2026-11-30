@@ -21,36 +21,36 @@ import org.slf4j.LoggerFactory;
  * The Cristin organization id of each customer, by the number of the Cristin institution it belongs
  * to: the first part of the id, as 185 for the University of Oslo, whose id ends in 185.90.0.0. The
  * ids are the customers' own, so none is built from a number. The list is read on first use and
- * again once it is older than {@link #MAX_AGE}, so a new or removed customer is seen within that
- * time.
+ * again once it is older than the max age the caller chooses, so a new or removed customer is seen
+ * within that time.
  */
 final class CustomerOrganizations {
-
-  static final Duration MAX_AGE = Duration.ofMinutes(15);
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CustomerOrganizations.class);
   private static final String SHARED_INSTITUTION_MESSAGE =
       "Customers {} and {} share Cristin institution {}, using {}";
-  private static final String UNIT_SEPARATOR = "\\.";
+  private static final char UNIT_SEPARATOR = '.';
 
   private final CustomerService customerService;
   private final Clock clock;
+  private final Duration maxAge;
   private Snapshot snapshot;
 
-  CustomerOrganizations(CustomerService customerService, Clock clock) {
+  CustomerOrganizations(CustomerService customerService, Clock clock, Duration maxAge) {
     this.customerService = customerService;
     this.clock = clock;
+    this.maxAge = maxAge;
   }
 
-  Optional<URI> forInstitution(String institutionNumber) {
-    if (isNull(institutionNumber)) {
-      return Optional.empty();
+  /** The list as it is now, so that one snapshot serves all of a person's affiliations. */
+  Snapshot current() {
+    if (isNull(snapshot) || isTooOld(snapshot)) {
+      snapshot = read();
     }
-    return Optional.ofNullable(current().byInstitution().get(institutionNumber));
+    return snapshot;
   }
 
-  /** Reads the list now, whatever its age. */
-  void read() {
+  private Snapshot read() {
     var byInstitution =
         customerService.getCustomers().stream()
             .map(CustomerDto::getCristinId)
@@ -60,22 +60,17 @@ final class CustomerOrganizations {
                     CustomerOrganizations::institutionNumber,
                     identity(),
                     CustomerOrganizations::stableChoice));
-    snapshot = new Snapshot(byInstitution, clock.instant());
-  }
-
-  private Snapshot current() {
-    if (isNull(snapshot) || isTooOld(snapshot)) {
-      read();
-    }
-    return snapshot;
+    return new Snapshot(byInstitution, clock.instant());
   }
 
   private boolean isTooOld(Snapshot readSnapshot) {
-    return Duration.between(readSnapshot.readAt(), clock.instant()).compareTo(MAX_AGE) > 0;
+    return Duration.between(readSnapshot.readAt(), clock.instant()).compareTo(maxAge) > 0;
   }
 
   private static String institutionNumber(URI organizationId) {
-    return UriWrapper.fromUri(organizationId).getLastPathElement().split(UNIT_SEPARATOR)[0];
+    var unitIdentifier = UriWrapper.fromUri(organizationId).getLastPathElement();
+    var separatorIndex = unitIdentifier.indexOf(UNIT_SEPARATOR);
+    return separatorIndex < 0 ? unitIdentifier : unitIdentifier.substring(0, separatorIndex);
   }
 
   /**
@@ -88,5 +83,13 @@ final class CustomerOrganizations {
     return chosen;
   }
 
-  private record Snapshot(Map<String, URI> byInstitution, Instant readAt) {}
+  record Snapshot(Map<String, URI> byInstitution, Instant readAt) {
+
+    Optional<URI> forInstitution(String institutionNumber) {
+      if (isNull(institutionNumber)) {
+        return Optional.empty();
+      }
+      return Optional.ofNullable(byInstitution.get(institutionNumber));
+    }
+  }
 }

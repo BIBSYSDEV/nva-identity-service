@@ -2,7 +2,6 @@ package no.unit.nva.handlers;
 
 import static java.net.HttpURLConnection.HTTP_CREATED;
 import static java.net.HttpURLConnection.HTTP_OK;
-import static java.util.Objects.isNull;
 import static no.unit.nva.customer.Constants.defaultCustomerService;
 import static no.unit.nva.handlers.RestrictedRoles.ROLES_REQUIRING_MANAGE_CUSTOMERS;
 import static no.unit.nva.useraccessservice.usercreation.person.NationalIdentityNumber.fromString;
@@ -12,6 +11,7 @@ import static nva.commons.core.attempt.Try.attempt;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -51,6 +51,20 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
 
   private static final String BAD_GATEWAY_ERROR_MESSAGE =
       "Something went wrong, contact application administrator!";
+
+  /**
+   * The person registry reports only affiliations at customers, so this also answers a person
+   * without active affiliations.
+   */
+  private static final String NO_ACTIVE_AFFILIATION_AT_A_CUSTOMER =
+      "Person %s has no active affiliations with an Institution that is an NVA customer";
+
+  /**
+   * An administrator may create a customer and its first user right after, so every request reads
+   * the customer list.
+   */
+  private static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ZERO;
+
   private static final Logger LOGGER = LoggerFactory.getLogger(CreateUserHandler.class);
   private final UserEntriesCreatorForPerson userCreator;
   private final IdentityService identityService;
@@ -64,7 +78,7 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
     this(
         IdentityService.defaultIdentityService(),
         customerService,
-        CristinPersonRegistry.defaultPersonRegistry(customerService),
+        CristinPersonRegistry.defaultPersonRegistry(customerService, CUSTOMER_LIST_MAX_AGE),
         new Environment());
   }
 
@@ -133,7 +147,10 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
 
     var customersWithActiveAffiliations =
         fetchCustomersWithActiveAffiliations(person.getAffiliations());
-    explainWhyUserCannotBeCreated(person, customersWithActiveAffiliations);
+    if (customersWithActiveAffiliations.isEmpty()) {
+      throw new ConflictException(
+          String.format(NO_ACTIVE_AFFILIATION_AT_A_CUSTOMER, person.getIdentifier()));
+    }
 
     var customersFilteredByInput =
         customersWithActiveAffiliations.stream().filter(customerByIdOrCristinId(input)).toList();
@@ -167,27 +184,6 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
         .map(attempt(customerService::getCustomerByCristinId))
         .flatMap(Try::stream)
         .collect(Collectors.toSet());
-  }
-
-  /**
-   * The person registry only reports affiliations at customers, so a person without active
-   * affiliations and one with active affiliations only elsewhere get the same answer.
-   */
-  private void explainWhyUserCannotBeCreated(Person person, Set<CustomerDto> customers)
-      throws ConflictException {
-    if (isEmptyCollection(customers)) {
-      throw new ConflictException(noCustomersForActiveAffiliations(person.getIdentifier()));
-    }
-  }
-
-  private String noCustomersForActiveAffiliations(String personId) {
-    return String.format(
-        "Person %s has no active affiliations with an Institution that is an NVA customer",
-        personId);
-  }
-
-  private <T> boolean isEmptyCollection(Collection<T> collection) {
-    return isNull(collection) || collection.isEmpty();
   }
 
   private UserDto addRolesAndViewingScope(UserDto newUser, CreateUserRequest input) {

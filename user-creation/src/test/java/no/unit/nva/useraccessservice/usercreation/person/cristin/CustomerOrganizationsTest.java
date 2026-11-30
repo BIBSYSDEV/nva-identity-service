@@ -24,7 +24,8 @@ class CustomerOrganizationsTest {
   private static final URI UNIVERSITY_OF_BERGEN = URI.create(ORGANIZATIONS + "184.0.0.0");
   private static final URI SIKT = URI.create(ORGANIZATIONS + "20754.0.0.0");
   private static final Instant START = Instant.parse("2026-11-30T12:00:00Z");
-  private static final Duration A_LITTLE = Duration.ofMinutes(1);
+  private static final Duration MAX_AGE = Duration.ofMinutes(15);
+  private static final Duration A_LITTLE = Duration.ofMillis(1);
 
   private CustomerService customerService;
   private Clock clock;
@@ -35,15 +36,17 @@ class CustomerOrganizationsTest {
     customerService = mock(CustomerService.class);
     clock = mock(Clock.class);
     when(clock.instant()).thenReturn(START);
-    customerOrganizations = new CustomerOrganizations(customerService, clock);
+    customerOrganizations = new CustomerOrganizations(customerService, clock, MAX_AGE);
   }
 
   @Test
   void shouldFindTheCustomersOwnIdByTheInstitutionNumber() {
     customersAre(UNIVERSITY_OF_OSLO, UNIVERSITY_OF_BERGEN);
 
-    assertThat(customerOrganizations.forInstitution("185")).contains(UNIVERSITY_OF_OSLO);
-    assertThat(customerOrganizations.forInstitution("184")).contains(UNIVERSITY_OF_BERGEN);
+    var customers = customerOrganizations.current();
+
+    assertThat(customers.forInstitution("185")).contains(UNIVERSITY_OF_OSLO);
+    assertThat(customers.forInstitution("184")).contains(UNIVERSITY_OF_BERGEN);
   }
 
   @Test
@@ -51,17 +54,19 @@ class CustomerOrganizationsTest {
     when(customerService.getCustomers())
         .thenReturn(List.of(customer(UNIVERSITY_OF_BERGEN), CustomerDto.builder().build()));
 
-    assertThat(customerOrganizations.forInstitution("189")).isEmpty();
-    assertThat(customerOrganizations.forInstitution(null)).isEmpty();
+    var customers = customerOrganizations.current();
+
+    assertThat(customers.forInstitution("189")).isEmpty();
+    assertThat(customers.forInstitution(null)).isEmpty();
   }
 
   @Test
-  void shouldReadTheListOnceWhileItIsYoungerThanItsMaxAge() {
+  void shouldReadTheListOnceWhileItIsNoOlderThanItsMaxAge() {
     customersAre(UNIVERSITY_OF_BERGEN);
 
-    customerOrganizations.forInstitution("184");
-    when(clock.instant()).thenReturn(START.plus(CustomerOrganizations.MAX_AGE));
-    customerOrganizations.forInstitution("184");
+    customerOrganizations.current();
+    when(clock.instant()).thenReturn(START.plus(MAX_AGE));
+    customerOrganizations.current();
 
     verify(customerService, times(1)).getCustomers();
   }
@@ -72,19 +77,20 @@ class CustomerOrganizationsTest {
         .thenReturn(List.of(customer(UNIVERSITY_OF_BERGEN)))
         .thenReturn(List.of(customer(UNIVERSITY_OF_BERGEN), customer(SIKT)));
 
-    assertThat(customerOrganizations.forInstitution("20754")).isEmpty();
-    when(clock.instant()).thenReturn(START.plus(CustomerOrganizations.MAX_AGE).plus(A_LITTLE));
+    assertThat(customerOrganizations.current().forInstitution("20754")).isEmpty();
+    when(clock.instant()).thenReturn(START.plus(MAX_AGE).plus(A_LITTLE));
 
-    assertThat(customerOrganizations.forInstitution("20754")).contains(SIKT);
+    assertThat(customerOrganizations.current().forInstitution("20754")).contains(SIKT);
   }
 
   @Test
-  void shouldReadTheListAgainWhenAskedToWhateverItsAge() {
+  void shouldReadTheListAtEveryLaterLookupWithoutAMaxAge() {
     customersAre(UNIVERSITY_OF_BERGEN);
+    var everyTime = new CustomerOrganizations(customerService, clock, Duration.ZERO);
 
-    customerOrganizations.read();
-    customerOrganizations.forInstitution("184");
-    customerOrganizations.read();
+    everyTime.current();
+    when(clock.instant()).thenReturn(START.plus(A_LITTLE));
+    everyTime.current();
 
     verify(customerService, times(2)).getCustomers();
   }
@@ -95,7 +101,8 @@ class CustomerOrganizationsTest {
     var alsoUniversityOfOslo = URI.create(ORGANIZATIONS + "185.0.0.0");
     customersAre(UNIVERSITY_OF_OSLO, alsoUniversityOfOslo);
 
-    assertThat(customerOrganizations.forInstitution("185")).contains(alsoUniversityOfOslo);
+    assertThat(customerOrganizations.current().forInstitution("185"))
+        .contains(alsoUniversityOfOslo);
     assertThat(logRecorder.asString()).contains("share Cristin institution 185");
   }
 

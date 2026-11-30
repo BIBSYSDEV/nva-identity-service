@@ -85,6 +85,32 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
                 + " through the person registry");
   }
 
+  /**
+   * Like the University of Oslo, whose top unit is 185.90.0.0: every id after the person lookup
+   * must be the customer's own, never one built as institution.0.0.0.
+   */
+  @Test
+  void shouldUseTheCustomersTopUnitWhenItDoesNotEndInZeros() {
+    var person = scenarios.personWithExactlyOneActiveEmploymentUnderATopUnitNotEndingInZeros();
+    var customer = scenarios.fetchCustomersForPerson(person.nin()).getFirst();
+    var personIdentifier = mockPersonRegistry.getPerson(person.nin()).getId();
+
+    handler.handleRequest(events.feideLogin(person.nin()), context);
+
+    assertThat(customer.getCristinId().toString()).endsWith(".90.0.0");
+    assertThat(scanAllUsers())
+        .singleElement()
+        .satisfies(user -> {
+          assertThat(user.getUsername())
+              .isEqualTo(
+                  UserEntriesCreatorForPerson.usernameFor(
+                      personIdentifier, customer.getCristinId()))
+              .endsWith(".90.0.0");
+          assertThat(user.getInstitutionCristinId()).isEqualTo(customer.getCristinId());
+          assertThat(user.getInstitution()).isEqualTo(customer.getId());
+        });
+  }
+
   @Test
   void shouldQueryTheRegistryAgainAndWriteTheRowsAgainWhenTheUserHasALink() {
     var person = scenarios.personWithExactlyOneActiveEmployment();

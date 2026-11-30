@@ -97,6 +97,13 @@ public class AuthenticationScenarios {
     return person;
   }
 
+  public MockedPersonData personWithExactlyOneActiveEmploymentUnderATopUnitNotEndingInZeros() {
+    var person = personRegistry.personWithExactlyOneActiveEmploymentUnderATopUnitNotEndingInZeros();
+    var withFeideDomain = true;
+    registerTopOrganizationsAsCustomers(person.nin(), withFeideDomain);
+    return person;
+  }
+
   public MockedPersonData personWithTwoActiveEmploymentsInNonFeideAndFeideCustomers() {
     var person = personRegistry.personWithTwoActiveEmploymentsInDifferentInstitutions();
     registerTopOrganizationAsCustomerAlternatingFeideDomainSet(person.nin());

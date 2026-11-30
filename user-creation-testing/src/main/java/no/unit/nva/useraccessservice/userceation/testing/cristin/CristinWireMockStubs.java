@@ -78,10 +78,9 @@ class CristinWireMockStubs {
             .willReturn(aResponse().withBody(response).withStatus(HttpURLConnection.HTTP_OK)));
   }
 
-  void createStubForInstitution(String institutionIdentifier) {
-    var institutionUnitIdentifier = institutionIdentifier + ".0.0.0";
-    var urlForUnit = generateUnitUrl(institutionUnitIdentifier);
-    var correspondingUnit = new CristinInstitutionUnit(institutionUnitIdentifier, urlForUnit);
+  void createStubForInstitution(String institutionIdentifier, String topUnitIdentifier) {
+    var urlForUnit = generateUnitUrl(topUnitIdentifier);
+    var correspondingUnit = new CristinInstitutionUnit(topUnitIdentifier, urlForUnit);
     var cristinInstitution = new CristinInstitution(correspondingUnit);
 
     var response =

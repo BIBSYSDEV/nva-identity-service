@@ -181,12 +181,13 @@ class CristinPersonRegistryTest {
   }
 
   private static void stubCristinRespondingSlowly() {
+    stubCristinRespondingAfter(CRISTIN_RESPONSE_DELAY);
+  }
+
+  private static void stubCristinRespondingAfter(Duration delay) {
     stubFor(
         get(anyUrl())
-            .willReturn(
-                aResponse()
-                    .withStatus(200)
-                    .withFixedDelay((int) CRISTIN_RESPONSE_DELAY.toMillis())));
+            .willReturn(aResponse().withStatus(200).withFixedDelay((int) delay.toMillis())));
   }
 
   private PersonRegistry personRegistryWithShortRequestTimeout(
@@ -492,12 +493,7 @@ class CristinPersonRegistryTest {
   @Test
   void shouldGiveUpPrimingAfterAboutASecondWhenCristinDoesNotAnswer(
       WireMockRuntimeInfo wireMockRuntimeInfo) {
-    stubFor(
-        get(anyUrl())
-            .willReturn(
-                aResponse()
-                    .withStatus(200)
-                    .withFixedDelay((int) PRIMING_RESPONSE_DELAY.toMillis())));
+    stubCristinRespondingAfter(PRIMING_RESPONSE_DELAY);
     var registry = registryOverPlainHttp(wireMockRuntimeInfo);
 
     var start = Instant.now();
@@ -508,47 +504,16 @@ class CristinPersonRegistryTest {
     Assertions.assertThat(elapsed).isLessThan(PRIMING_GIVE_UP_LIMIT);
   }
 
-  @Test
-  void shouldReadTheCredentialsAgainWhenCristinRejectsThemWhilePriming(
-      WireMockRuntimeInfo wireMockRuntimeInfo) {
-    var staleUsername = randomString();
-    var stalePassword = randomString();
-    var rotatingSecrets = new FakeSecretsManagerClient();
-    putCristinCredentials(rotatingSecrets, staleUsername, stalePassword);
-    var secretsReader = spy(new SecretsReader(rotatingSecrets));
-    var registry = registryOverPlainHttp(wireMockRuntimeInfo, secretsReader);
-    putCristinCredentials(rotatingSecrets, cristinUsername, cristinPassword);
-    var staleAuthorization = basicAuthorization(staleUsername, stalePassword);
-    stubFor(
-        get(urlEqualTo("/"))
-            .withHeader(CristinPersonRegistry.AUTHORIZATION, WireMock.equalTo(staleAuthorization))
-            .willReturn(aResponse().withStatus(HttpURLConnection.HTTP_UNAUTHORIZED)));
-
-    registry.prime();
-    registry.prime();
-
-    verify(secretsReader, times(2)).fetchClassSecret(any(), any());
-    WireMock.verify(
-        1,
-        getRequestedFor(urlEqualTo("/"))
-            .withHeader(CristinPersonRegistry.AUTHORIZATION, WireMock.equalTo(staleAuthorization)));
-  }
-
-  private PersonRegistry registryOverPlainHttp(WireMockRuntimeInfo wireMockRuntimeInfo) {
-    return registryOverPlainHttp(wireMockRuntimeInfo, new SecretsReader(secretsManagerClient));
-  }
-
   /**
    * Priming sends its request through a client of its own, which does not trust WireMock's
    * certificate, so Cristin is served over plain HTTP here.
    */
-  private PersonRegistry registryOverPlainHttp(
-      WireMockRuntimeInfo wireMockRuntimeInfo, SecretsReader secretsReader) {
+  private PersonRegistry registryOverPlainHttp(WireMockRuntimeInfo wireMockRuntimeInfo) {
     return CristinPersonRegistry.customPersonRegistry(
         WiremockHttpClient.create(),
         URI.create(wireMockRuntimeInfo.getHttpBaseUrl()),
         ServiceConstants.API_DOMAIN,
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
-        secretsReader);
+        new SecretsReader(secretsManagerClient));
   }
 }

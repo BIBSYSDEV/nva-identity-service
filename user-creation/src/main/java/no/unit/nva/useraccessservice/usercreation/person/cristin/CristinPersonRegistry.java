@@ -252,26 +252,16 @@ public final class CristinPersonRegistry implements PersonRegistry {
   /**
    * Reads a made-up person, and sends the request a lookup builds to the root of the API through a
    * client of its own, closed afterwards so that no connection is kept. The JVM keeps what this
-   * loaded and compiled, so the first lookup through the real client runs warm. The root checks the
-   * credentials it is sent and otherwise redirects to the documentation, so rejected credentials
-   * are read again here, before a lookup needs them.
+   * loaded and compiled, so the first lookup through the real client runs warm. The root answers
+   * 401 to wrong credentials and otherwise redirects to the documentation, so the logged status
+   * also tells whether the credentials work.
    */
   @Override
   public void prime() {
     fromJson(PRIMING_PERSON, CristinPerson.class);
     try (var primingClient = newHttpClient()) {
-      var response =
-          primingClient.send(
-              createGetRequest(cristinBaseUri, PRIMING_TIMEOUT),
-              BodyHandlers.ofString(StandardCharsets.UTF_8));
+      var response = send(primingClient, createGetRequest(cristinBaseUri, PRIMING_TIMEOUT));
       LOGGER.info(PRIMED_MESSAGE, response.statusCode());
-      if (rejectsCredentials(response)) {
-        LOGGER.warn(CREDENTIALS_REJECTED_MESSAGE);
-        credentials.readAgain();
-      }
-    } catch (IOException | InterruptedException e) {
-      conditionallyInterrupt(e);
-      throw IdentityServiceUnavailableException.withDetails(cristinBaseUri.toString(), e);
     }
   }
 
@@ -452,12 +442,12 @@ public final class CristinPersonRegistry implements PersonRegistry {
    * the call is repeated once. A second rejection is handled like any other error answer.
    */
   private HttpResponse<String> sendWithCredentials(HttpRequest request) {
-    var response = send(request);
+    var response = send(httpClient, request);
     if (!rejectsCredentials(response)) {
       return response;
     }
     LOGGER.warn(CREDENTIALS_REJECTED_MESSAGE);
-    return send(withAuthorization(request, credentials.readAgain()));
+    return send(httpClient, withAuthorization(request, credentials.readAgain()));
   }
 
   /**
@@ -475,10 +465,10 @@ public final class CristinPersonRegistry implements PersonRegistry {
         .build();
   }
 
-  private HttpResponse<String> send(HttpRequest request) {
+  private static HttpResponse<String> send(HttpClient client, HttpRequest request) {
     var start = Instant.now();
     try {
-      return this.httpClient.send(request, BodyHandlers.ofString(StandardCharsets.UTF_8));
+      return client.send(request, BodyHandlers.ofString(StandardCharsets.UTF_8));
     } catch (HttpTimeoutException e) {
       var maskedUri = maskSensitiveData(request.uri());
       LOGGER.error(

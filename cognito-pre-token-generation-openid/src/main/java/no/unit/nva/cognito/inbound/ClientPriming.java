@@ -1,12 +1,10 @@
 package no.unit.nva.cognito.inbound;
 
-import static java.util.Objects.nonNull;
-
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
-import java.util.Set;
+import java.util.Map;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.database.IdentityService;
 import no.unit.nva.useraccessservice.usercreation.person.PersonRegistry;
@@ -24,16 +22,12 @@ import org.slf4j.LoggerFactory;
 final class ClientPriming {
 
   static final String INITIALIZATION_TYPE_VARIABLE = "AWS_LAMBDA_INITIALIZATION_TYPE";
-  static final Set<String> INITIALIZED_AHEAD_OF_CALLS =
-      Set.of("provisioned-concurrency", "snap-start");
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ClientPriming.class);
+  private static final String PROVISIONED_CONCURRENCY = "provisioned-concurrency";
+  private static final String SNAP_START = "snap-start";
   private static final String PRIMED_MESSAGE = "Primed the clients during {} init, in ms: {}";
   private static final String STEP_FAILED_MESSAGE = "Priming the {} failed, continuing without it";
-  private static final String PERSON_REGISTRY = "person registry";
-  private static final String LINK_TABLE = "link table";
-  private static final String CUSTOMER_TABLE = "customer table";
-  private static final String USER_TABLE = "user table";
   private static final String UNUSED_USERNAME = "client-priming";
   private static final URI UNUSED_CRISTIN_ID = URI.create("https://example.org/client-priming");
 
@@ -59,34 +53,32 @@ final class ClientPriming {
       return;
     }
     var durations = new LinkedHashMap<String, Long>();
-    durations.put(PERSON_REGISTRY, timed(PERSON_REGISTRY, personRegistry::prime));
-    durations.put(LINK_TABLE, timed(LINK_TABLE, () -> identityService.fetchLink(UNUSED_USERNAME)));
-    durations.put(CUSTOMER_TABLE, timed(CUSTOMER_TABLE, this::lookUpUnusedCustomer));
-    durations.put(
-        USER_TABLE,
-        timed(USER_TABLE, () -> identityService.getUsersByCristinId(UNUSED_CRISTIN_ID)));
+    runTimed("person registry", personRegistry::prime, durations);
+    runTimed("link table", () -> identityService.fetchLink(UNUSED_USERNAME), durations);
+    runTimed("customer table", this::lookUpUnusedCustomer, durations);
+    runTimed("user table", () -> identityService.getUsersByCristinId(UNUSED_CRISTIN_ID), durations);
     LOGGER.info(PRIMED_MESSAGE, initializationType, durations);
   }
 
   private static boolean isInitializedAheadOfCalls(String initializationType) {
-    return nonNull(initializationType) && INITIALIZED_AHEAD_OF_CALLS.contains(initializationType);
+    return PROVISIONED_CONCURRENCY.equals(initializationType)
+        || SNAP_START.equals(initializationType);
   }
 
-  private long timed(String step, Runnable action) {
+  private void runTimed(String step, Runnable action, Map<String, Long> durations) {
     var start = clock.instant();
     try {
       action.run();
     } catch (RuntimeException e) {
       LOGGER.warn(STEP_FAILED_MESSAGE, step, e);
     }
-    return Duration.between(start, clock.instant()).toMillis();
+    durations.put(step, Duration.between(start, clock.instant()).toMillis());
   }
 
   private void lookUpUnusedCustomer() {
     try {
       customerService.getCustomerByCristinId(UNUSED_CRISTIN_ID);
     } catch (NotFoundException expected) {
-      LOGGER.debug("No customer {}, as expected", UNUSED_CRISTIN_ID);
     }
   }
 }

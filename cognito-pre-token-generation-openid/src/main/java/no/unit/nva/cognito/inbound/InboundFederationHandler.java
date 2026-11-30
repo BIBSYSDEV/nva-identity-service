@@ -31,6 +31,7 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.Iden
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUnavailableException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamBodyParsingException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamInternalServerErrorException;
+import nva.commons.core.Environment;
 import nva.commons.core.JacocoGenerated;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -97,7 +98,7 @@ public class InboundFederationHandler
         CristinPersonRegistry.defaultPersonRegistry(),
         Clock.systemUTC());
     new ClientPriming(personRegistry, identityService, customerService, clock)
-        .primeFor(System.getenv(ClientPriming.INITIALIZATION_TYPE_VARIABLE));
+        .primeFor(new Environment().readEnv(ClientPriming.INITIALIZATION_TYPE_VARIABLE));
   }
 
   public InboundFederationHandler(

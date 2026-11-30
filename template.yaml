@@ -2049,6 +2049,7 @@ Resources:
         - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess # Policy for allowing tracing in Xray
       Tracing: Active
       AutoPublishAlias: live
+      AutoPublishAliasAllProperties: true
       DeploymentPreference:
         Enabled: true
         Type: AllAtOnce
@@ -2083,6 +2084,7 @@ Resources:
         - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess # Policy for allowing tracing in Xray
       Tracing: Active
       AutoPublishAlias: live
+      AutoPublishAliasAllProperties: true
       DeploymentPreference:
         Enabled: true
         Type: AllAtOnce
@@ -2230,6 +2232,7 @@ Resources:
         - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess # Policy for allowing tracing in Xray
       Tracing: Active
       AutoPublishAlias: live
+      AutoPublishAliasAllProperties: true
       DeploymentPreference:
         Enabled: true
         Type: AllAtOnce

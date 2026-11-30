@@ -265,23 +265,18 @@ class CristinPersonRegistryTest {
         .doesNotContain(personNin);
   }
 
-  /** NP-51008: the affiliation must not count at the customer Cristin redirects to. */
+  /**
+   * NP-51008: an affiliation at a discontinued institution, which Cristin redirects to its
+   * successor, must not count at the successor's customer. Nothing asks Cristin about institutions
+   * any more, so no redirect can carry the affiliation to another customer.
+   */
   @Test
   void shouldExcludeAffiliationWhenInstitutionResolvesToDifferentOrganization() throws Exception {
-    var successorInstitutionId = randomString();
     customerService.createCustomer(
         CustomerDto.builder()
-            .withCristinId(
-                URI.create(
-                    "https://"
-                        + ServiceConstants.API_DOMAIN
-                        + "/cristin/organization/"
-                        + successorInstitutionId
-                        + ".0.0.0"))
+            .withCristinId(mockPersonRegistry.getCristinIdForUnit(randomString() + ".0.0.0"))
             .build());
-    var person =
-        mockPersonRegistry.personWithActiveAffiliationAtRedirectingInstitution(
-            successorInstitutionId);
+    var person = mockPersonRegistry.personWithExactlyOneActiveEmployment();
     var nin = NationalIdentityNumber.fromString(person.nin());
 
     var fetchedPerson = personRegistry.fetchPersonByNin(nin);

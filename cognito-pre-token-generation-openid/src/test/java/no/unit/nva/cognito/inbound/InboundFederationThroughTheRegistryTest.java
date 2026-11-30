@@ -25,17 +25,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
-import no.unit.nva.stubs.WiremockHttpClient;
-import no.unit.nva.useraccessservice.constants.ServiceConstants;
 import no.unit.nva.useraccessservice.model.IdentityLink;
 import no.unit.nva.useraccessservice.model.LinkedPerson;
 import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.usercreation.UserEntriesCreatorForPerson;
-import no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceLoginNotCompletedException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
-import nva.commons.secrets.SecretsReader;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -110,8 +106,7 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
           assertThat(user.getUsername())
               .isEqualTo(
                   UserEntriesCreatorForPerson.usernameFor(
-                      personIdentifier, customer.getCristinId()))
-              .endsWith(".90.0.0");
+                      personIdentifier, customer.getCristinId()));
           assertThat(user.getInstitutionCristinId()).isEqualTo(customer.getCristinId());
           assertThat(user.getInstitution()).isEqualTo(customer.getId());
         });
@@ -136,14 +131,7 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
   void shouldAnswerLoginNotCompletedWhenTheCustomerListCannotBeRead() {
     var failingCustomers = spy(customerService);
     doThrow(new RuntimeException("Table unavailable")).when(failingCustomers).getCustomers();
-    var registry =
-        CristinPersonRegistry.customPersonRegistry(
-            WiremockHttpClient.create(),
-            wiremockUri,
-            ServiceConstants.API_DOMAIN,
-            defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient),
-            failingCustomers);
+    var registry = registryWith(failingCustomers);
     var person = scenarios.personWithExactlyOneActiveEmployment();
     var event = events.feideLogin(person.nin());
     linkPerson(

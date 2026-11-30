@@ -31,14 +31,12 @@ public class MockPersonRegistry {
   private static final String PERSON_PATH = "person";
   private static final String ORGANIZATION_PATH = "organization";
   private final Map<String, CristinPerson> ninToPeople;
-  private final Map<String, CristinPerson> cristinIdToPeople;
   private final Map<String, URI> cristinInstitutionIdToUnitUriMap;
   private final CristinWireMockStubs wireMockStubs;
 
   public MockPersonRegistry(
       String username, String password, URI cristinBaseUri, HttpHeaders defaultRequestHeaders) {
     this.ninToPeople = new ConcurrentHashMap<>();
-    this.cristinIdToPeople = new ConcurrentHashMap<>();
     this.cristinInstitutionIdToUnitUriMap = new ConcurrentHashMap<>();
     var basicAuthorizationHeaderValue = generateBasicAuthorizationHeaderValue(username, password);
     this.wireMockStubs =
@@ -96,17 +94,9 @@ public class MockPersonRegistry {
     var unit =
         new CristinAffiliationUnit(
             topUnitIdentifier, wireMockStubs.generateUnitUrl(topUnitIdentifier));
-    var person =
-        new CristinPerson(
-            cristinId,
-            randomString(),
-            randomString(),
-            List.of(new CristinAffiliation(institution, unit, ACTIVE)),
-            null);
 
-    ninToPeople.put(nin, person);
-    cristinIdToPeople.put(person.getId(), person);
-    wireMockStubs.createStubsForPerson(nin, person);
+    createPersonWithAffiliations(
+        nin, cristinId, List.of(new CristinAffiliation(institution, unit, ACTIVE)));
     rememberTopUnit(institution.getId(), topUnitIdentifier);
 
     return new MockedPersonData(nin, cristinId);
@@ -197,34 +187,6 @@ public class MockPersonRegistry {
     wireMockStubs.createPersonConflictStub();
   }
 
-  /**
-   * An active affiliation at a discontinued institution, which Cristin redirects to its successor,
-   * as institution 1937 to 2037 in NP-51008.
-   */
-  public MockedPersonData personWithActiveAffiliationAtRedirectingInstitution(
-      String successorInstitutionId) {
-    var nin = randomNin();
-    var cristinId = randomString();
-    var originalInstitutionId = randomString();
-
-    var institution =
-        new CristinAffiliationInstitution(
-            originalInstitutionId, wireMockStubs.generateInstitutionUrl(originalInstitutionId));
-    var unit = createAffiliationUnit();
-    var affiliation = new CristinAffiliation(institution, unit, ACTIVE);
-
-    var person =
-        new CristinPerson(cristinId, randomString(), randomString(), List.of(affiliation), null);
-
-    ninToPeople.put(nin, person);
-    cristinIdToPeople.put(person.getId(), person);
-    wireMockStubs.createStubsForPerson(nin, person);
-    wireMockStubs.createStubForRedirectingInstitution(
-        originalInstitutionId, successorInstitutionId);
-
-    return new MockedPersonData(nin, cristinId);
-  }
-
   public Set<URI> getUnitCristinUris(String nin) {
     return getUnitCristinUris(nin, allAffiliations());
   }
@@ -253,13 +215,9 @@ public class MockPersonRegistry {
     if (nonNull(nin)) {
       ninToPeople.put(nin, cristinPerson);
     }
-    cristinIdToPeople.put(cristinPerson.getId(), cristinPerson);
     wireMockStubs.createStubsForPerson(nin, cristinPerson);
-    institutionIds.forEach(this::rememberTopUnit);
-  }
-
-  private void rememberTopUnit(String institutionIdentifier) {
-    rememberTopUnit(institutionIdentifier, institutionIdentifier + ".0.0.0");
+    institutionIds.forEach(
+        institutionId -> rememberTopUnit(institutionId, institutionId + ".0.0.0"));
   }
 
   /** The organization a customer at this institution is registered under. */

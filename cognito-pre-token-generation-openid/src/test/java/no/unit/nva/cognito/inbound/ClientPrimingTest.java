@@ -20,7 +20,7 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
   private static final String PRIMING_SUMMARY = "Priming during ";
   private static final String FAILED_AFTER = "failed after";
   private static final String[] TIMED_STEPS = {
-    "person registry=", "link table=", "customer table=", "user table="
+    "person registry=", "link table=", "customer table=", "customer list=", "user table="
   };
 
   @ParameterizedTest

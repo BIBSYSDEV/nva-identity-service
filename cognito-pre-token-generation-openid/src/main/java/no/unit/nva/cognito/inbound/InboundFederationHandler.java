@@ -96,7 +96,8 @@ public class InboundFederationHandler
     this(
         customerService,
         defaultIdentityService(DEFAULT_DYNAMO_CLIENT),
-        CristinPersonRegistry.defaultPersonRegistry(customerService),
+        CristinPersonRegistry.defaultPersonRegistry(
+            customerService, CristinPersonRegistry.CUSTOMER_LIST_MAX_AGE),
         Clock.systemUTC());
     primeClients();
   }

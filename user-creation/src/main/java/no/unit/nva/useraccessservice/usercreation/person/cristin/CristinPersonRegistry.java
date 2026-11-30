@@ -94,22 +94,6 @@ public final class CristinPersonRegistry implements PersonRegistry {
    */
   private static final Duration PRIMING_TIMEOUT = Duration.ofSeconds(1);
 
-  private static final String PRIMING_PERSON =
-      """
-      {
-        "cristin_person_id": "0",
-        "first_name": "Priming",
-        "surname": "Priming",
-        "affiliations": [
-          {
-            "institution": {"cristin_institution_id": "0", "url": "https://example.org/0"},
-            "unit": {"cristin_unit_id": "0.0.0.0", "url": "https://example.org/0.0.0.0"},
-            "active": true
-          }
-        ]
-      }
-      """;
-
   private static final String NATIONAL_ID_PARAMETER = "national_id=[^&]*";
   private static final String MASKED_PARAMETER = "national_id=***********";
   private static final String NO_PERSON_FOUND_MESSAGE =
@@ -250,15 +234,14 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   /**
-   * Reads a made-up person, and sends the request a lookup builds to the root of the API through a
-   * client of its own, closed afterwards so that no connection is kept. The JVM keeps what this
-   * loaded and compiled, so the first lookup through the real client runs warm. The root answers
-   * 401 to wrong credentials and otherwise redirects to the documentation, so the logged status
-   * also tells whether the credentials work.
+   * Sends the request a lookup builds to the root of the API through a client of its own, closed
+   * afterwards so that no connection is kept. The JVM keeps what this loaded and compiled, so the
+   * first lookup through the real client runs warm. The root answers 401 to wrong credentials and
+   * otherwise redirects to the documentation, so the logged status also tells whether the
+   * credentials work.
    */
   @Override
   public void prime() {
-    fromJson(PRIMING_PERSON, CristinPerson.class);
     try (var primingClient = newHttpClient()) {
       var response = send(primingClient, createGetRequest(cristinBaseUri, PRIMING_TIMEOUT));
       LOGGER.info(PRIMED_MESSAGE, response.statusCode());

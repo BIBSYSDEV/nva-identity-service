@@ -115,18 +115,18 @@ Parameters:
       (scheme, host and optional port; no trailing slash, no trailing comma, http only for localhost).
       Each URL is a callback URL, and the URL with "/logout" appended is a logout URL.
       The first URL is the DefaultRedirectURI.
-  OpenTelemetryJavaLayerVersion:
-    Type: Number
-    Default: 20
-    Description: >-
-      Version of the AWS Distro for OpenTelemetry Java layer (AWSOpenTelemetryDistroJava) that traces
-      the Cognito triggers; 20 is ADOT Java v2.33.0.
 
 Mappings:
   Constants:
     Cognito:
       UserPoolNamePrefix: IdentityService-UserPool-
       ExternalUserPoolNamePrefix: IdentityService-ExternalUserPool-
+    # AWS Distro for OpenTelemetry Java (version 20 is v2.33.0) on the Cognito triggers: the wrapper
+    # starts its agent, which traces the AWS SDK and java.net.http calls to X-Ray. A function that
+    # gets the wrapper must also get the layer, since the wrapper script comes with it.
+    OpenTelemetry:
+      JavaLayerArn: arn:aws:lambda:eu-west-1:615299751070:layer:AWSOpenTelemetryDistroJava:20
+      ExecWrapper: /opt/otel-instrument
 
 Conditions:
   # Outside prod the person registry times out now and then, and nobody acts on the alarm for users
@@ -156,6 +156,11 @@ Globals:
         BOT_FILTER_BYPASS_HEADER_VALUE: !Ref CristinBotFilterBypassHeaderValue
         LOG_LEVEL: "info"
         LOG4J_CONFIGURATION_FILE: classpath:nva-log4j2.xml
+        # Lambda's default before Java 25, which drops it under provisioned concurrency and SnapStart.
+        JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+        # Redacted in OpenTelemetry span URLs: national_id carries the national identity number to
+        # Cristin. The list replaces the agent's defaults, so it repeats them.
+        OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: "national_id,AWSAccessKeyId,Signature,sig,X-Goog-Signature,X-Amz-Signature,X-Amz-Credential,X-Amz-Security-Token"
   Api:
     Cors:
       AllowMethods: "'POST, PUT, GET, OPTIONS, DELETE'"
@@ -2033,7 +2038,7 @@ Resources:
       CodeUri: cognito-pre-token-generation-openid
       Handler: no.unit.nva.cognito.UserSelectionUponLoginHandler::handleRequest
       Layers:
-        - !Sub "arn:aws:lambda:${AWS::Region}:615299751070:layer:AWSOpenTelemetryDistroJava:${OpenTelemetryJavaLayerVersion}"
+        - !FindInMap ["Constants", "OpenTelemetry", "JavaLayerArn"]
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref TermsAndConditionsTable
@@ -2061,9 +2066,7 @@ Resources:
           USERS_AND_ROLES_TABLE: !Ref UserRoleMappings
           CRISTIN_API_URL: !Ref CristinApiUrl
           TERMS_TABLE_NAME: !Ref TermsAndConditionsTable
-          AWS_LAMBDA_EXEC_WRAPPER: /opt/otel-instrument
-          OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: "national_id,AWSAccessKeyId,Signature,sig,X-Goog-Signature,X-Amz-Signature,X-Amz-Credential,X-Amz-Security-Token"
-          JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+          AWS_LAMBDA_EXEC_WRAPPER: !FindInMap ["Constants", "OpenTelemetry", "ExecWrapper"]
       Timeout: 20
 
   ClientPreTokenGenerationHandler:
@@ -2074,7 +2077,7 @@ Resources:
       CodeUri: cognito-pre-token-generation-openid
       Handler: no.unit.nva.cognito.ClientPreTokenGenerationHandler::handleRequest
       Layers:
-        - !Sub "arn:aws:lambda:${AWS::Region}:615299751070:layer:AWSOpenTelemetryDistroJava:${OpenTelemetryJavaLayerVersion}"
+        - !FindInMap ["Constants", "OpenTelemetry", "JavaLayerArn"]
       Policies:
         - !GetAtt UsersAndCustomersDatabasePolicy.PolicyArn
         - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess # Policy for allowing tracing in Xray
@@ -2088,9 +2091,7 @@ Resources:
       Environment:
         Variables:
           USERS_AND_ROLES_TABLE: !Ref UserRoleMappings
-          AWS_LAMBDA_EXEC_WRAPPER: /opt/otel-instrument
-          OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: "national_id,AWSAccessKeyId,Signature,sig,X-Goog-Signature,X-Amz-Signature,X-Amz-Credential,X-Amz-Security-Token"
-          JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+          AWS_LAMBDA_EXEC_WRAPPER: !FindInMap ["Constants", "OpenTelemetry", "ExecWrapper"]
       Timeout: 5 # Amazon Cognito invokes Lambda functions synchronously. When Amazon Cognito calls your Lambda function, it must respond within 5 seconds...
 
   ClientPreTokenGenerationHandlerLogGroup:
@@ -2221,10 +2222,8 @@ Resources:
         LogGroup: !Ref InboundFederationHandlerLogGroup
       CodeUri: cognito-pre-token-generation-openid
       Handler: no.unit.nva.cognito.inbound.InboundFederationHandler::handleRequest
-      # AWS Distro for OpenTelemetry Java, as on the two pre-token triggers: traces the AWS SDK and
-      # java.net.http calls to X-Ray.
       Layers:
-        - !Sub "arn:aws:lambda:${AWS::Region}:615299751070:layer:AWSOpenTelemetryDistroJava:${OpenTelemetryJavaLayerVersion}"
+        - !FindInMap ["Constants", "OpenTelemetry", "JavaLayerArn"]
       Policies:
         - !GetAtt UsersAndCustomersDatabasePolicy.PolicyArn
         - !GetAtt CristinAndBackendSecretPermissionsPolicy.PolicyArn
@@ -2243,12 +2242,7 @@ Resources:
           CUSTOMERS_TABLE_NAME: !Ref NvaCustomersTable
           USERS_AND_ROLES_TABLE: !Ref UserRoleMappings
           CRISTIN_API_URL: !Ref CristinApiUrl
-          AWS_LAMBDA_EXEC_WRAPPER: /opt/otel-instrument
-          # Redacted in span URLs: national_id carries the national identity number to Cristin.
-          # The list replaces the agent's defaults, so it repeats them.
-          OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: "national_id,AWSAccessKeyId,Signature,sig,X-Goog-Signature,X-Amz-Signature,X-Amz-Credential,X-Amz-Security-Token"
-          # Lambda's default before Java 25, which drops it under provisioned concurrency.
-          JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+          AWS_LAMBDA_EXEC_WRAPPER: !FindInMap ["Constants", "OpenTelemetry", "ExecWrapper"]
       Timeout: 5 # Cognito gives up after 5 seconds
 
   InboundFederationHandlerLogGroup:

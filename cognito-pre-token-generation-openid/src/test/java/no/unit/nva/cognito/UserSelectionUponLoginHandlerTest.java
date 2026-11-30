@@ -212,7 +212,8 @@ class UserSelectionUponLoginHandlerTest {
                 wiremockUri,
                 ServiceConstants.API_DOMAIN,
                 defaultRequestHeaders,
-                new SecretsReader(secretsManagerClient)));
+                new SecretsReader(secretsManagerClient),
+                customerService));
 
     handler = new HandlerBehindInboundTrigger();
   }

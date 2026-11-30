@@ -124,7 +124,8 @@ class CreateUserHandlerTest extends HandlerTest {
             wiremockUri,
             ServiceConstants.API_DOMAIN,
             defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+            new SecretsReader(secretsManagerClient),
+            customerService);
 
     handler =
         new CreateUserHandler(identityService, customerService, personRegistry, new Environment());
@@ -550,7 +551,10 @@ class CreateUserHandlerTest extends HandlerTest {
 
     var message = response.getBodyObject(Problem.class).getDetail();
     assertThat(
-        message, matchesPattern(".*Person (.*) has no active affiliations with an institution.*"));
+        message,
+        matchesPattern(
+            ".*Person (.*) has no active affiliations with an Institution that"
+                + " is an NVA customer.*"));
   }
 
   private CustomerDto randomCustomer() {

@@ -60,10 +60,11 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
 
   @JacocoGenerated
   public CreateUserHandler() {
+    var customerService = defaultCustomerService();
     this(
         IdentityService.defaultIdentityService(),
-        defaultCustomerService(),
-        CristinPersonRegistry.defaultPersonRegistry(),
+        customerService,
+        CristinPersonRegistry.defaultPersonRegistry(customerService),
         new Environment());
   }
 
@@ -168,12 +169,12 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
         .collect(Collectors.toSet());
   }
 
+  /**
+   * The person registry only reports affiliations at customers, so a person without active
+   * affiliations and one with active affiliations only elsewhere get the same answer.
+   */
   private void explainWhyUserCannotBeCreated(Person person, Set<CustomerDto> customers)
       throws ConflictException {
-
-    if (isEmptyCollection(person.getAffiliations())) {
-      throw new ConflictException(noActiveAffiliationsMessage(person.getIdentifier()));
-    }
     if (isEmptyCollection(customers)) {
       throw new ConflictException(noCustomersForActiveAffiliations(person.getIdentifier()));
     }
@@ -183,10 +184,6 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
     return String.format(
         "Person %s has no active affiliations with an Institution that is an NVA customer",
         personId);
-  }
-
-  private String noActiveAffiliationsMessage(String personId) {
-    return String.format("Person %s has no active affiliations with an institution", personId);
   }
 
   private <T> boolean isEmptyCollection(Collection<T> collection) {

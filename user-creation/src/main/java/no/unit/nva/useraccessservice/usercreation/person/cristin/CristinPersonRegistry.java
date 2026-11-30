@@ -24,12 +24,14 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.commons.json.JsonUtils;
+import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.useraccessservice.constants.ServiceConstants;
 import no.unit.nva.useraccessservice.usercreation.person.Affiliation;
 import no.unit.nva.useraccessservice.usercreation.person.IdentityServiceErrorCodes;
@@ -45,7 +47,6 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.Iden
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamBodyParsingException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamInternalServerErrorException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinAffiliation;
-import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinInstitution;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinPerson;
 import nva.commons.core.JacocoGenerated;
 import nva.commons.core.attempt.Failure;
@@ -109,6 +110,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
   private final String apiDomain;
   private final HttpHeaders defaultRequestHeaders;
   private final CristinCredentialsHolder credentials;
+  private final CustomerOrganizations customerOrganizations;
   private final Duration requestTimeout;
 
   private CristinPersonRegistry(
@@ -117,17 +119,19 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       CristinCredentialsHolder credentials,
+      CustomerOrganizations customerOrganizations,
       Duration requestTimeout) {
     this.httpClient = httpClient;
     this.cristinBaseUri = cristinBaseUri;
     this.apiDomain = apiDomain;
     this.defaultRequestHeaders = defaultRequestHeaders;
     this.credentials = credentials;
+    this.customerOrganizations = customerOrganizations;
     this.requestTimeout = requestTimeout;
   }
 
   @JacocoGenerated
-  public static PersonRegistry defaultPersonRegistry() {
+  public static PersonRegistry defaultPersonRegistry(CustomerService customerService) {
     var defaultRequestHeaders =
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
     return personRegistry(
@@ -136,6 +140,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         ServiceConstants.API_DOMAIN,
         defaultRequestHeaders,
         new SecretsReader(),
+        customerService,
         DEFAULT_REQUEST_TIMEOUT);
   }
 
@@ -160,10 +165,17 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       SecretsReader secretsReader,
+      CustomerService customerService,
       Duration requestTimeout) {
     var credentials = CristinCredentialsHolder.readAheadFrom(secretsReader);
     return new CristinPersonRegistry(
-        httpClient, cristinBaseUri, apiDomain, defaultRequestHeaders, credentials, requestTimeout);
+        httpClient,
+        cristinBaseUri,
+        apiDomain,
+        defaultRequestHeaders,
+        credentials,
+        new CustomerOrganizations(customerService, Clock.systemUTC()),
+        requestTimeout);
   }
 
   public static PersonRegistry customPersonRegistry(
@@ -171,13 +183,15 @@ public final class CristinPersonRegistry implements PersonRegistry {
       URI cristinBaseUri,
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
-      SecretsReader secretsReader) {
+      SecretsReader secretsReader,
+      CustomerService customerService) {
     return customPersonRegistry(
         httpClient,
         cristinBaseUri,
         apiDomain,
         defaultRequestHeaders,
         secretsReader,
+        customerService,
         DEFAULT_REQUEST_TIMEOUT);
   }
 
@@ -187,6 +201,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       SecretsReader secretsReader,
+      CustomerService customerService,
       Duration requestTimeout) {
     return personRegistry(
         httpClient,
@@ -194,6 +209,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         apiDomain,
         defaultRequestHeaders,
         secretsReader,
+        customerService,
         requestTimeout);
   }
 
@@ -234,12 +250,13 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   /**
-   * Calls the root of the API on a client of its own, closed afterwards so that no connection is
-   * kept. The root answers 401 to wrong credentials, so the logged status tells whether they work.
-   * A failure is left to the caller to log.
+   * Reads the customer list, and calls the root of the API on a client of its own, closed afterwards
+   * so that no connection is kept. The root answers 401 to wrong credentials, so the logged status
+   * tells whether they work. A failure is left to the caller to log.
    */
   @Override
   public void prime() {
+    customerOrganizations.read();
     try (var primingClient = newHttpClient()) {
       var request = createGetRequest(cristinBaseUri, PRIMING_TIMEOUT);
       var response =
@@ -263,16 +280,6 @@ public final class CristinPersonRegistry implements PersonRegistry {
   private Optional<CristinPerson> createPerson(CristinPerson person) {
     var request = createPostRequest(creatNewPersonQueryUri(), generatePersonPayload(person));
     return Optional.ofNullable(executeRequest(request, CristinPerson.class));
-  }
-
-  private Optional<CristinInstitution> fetchInstitutionFromCristin(URI institutionUri) {
-    var request = createGetRequest(institutionUri);
-    try {
-      return Optional.of(executeRequest(request, CristinInstitution.class));
-    } catch (IdentityServiceRedirectException e) {
-      LOGGER.warn("Institution URL {} was redirected, skipping affiliation.", institutionUri);
-      return Optional.empty();
-    }
   }
 
   private HttpRequest createGetRequest(URI uri) {
@@ -322,7 +329,8 @@ public final class CristinPersonRegistry implements PersonRegistry {
             .toList();
 
     if (personAffiliations.isEmpty()) {
-      LOGGER.warn("Cristin person {} has no active affiliations", cristinPerson.getId());
+      LOGGER.info(
+          "Cristin person {} has no active affiliation at a customer", cristinPerson.getId());
     }
 
     if (isBlank(cristinPerson.getId())
@@ -356,15 +364,18 @@ public final class CristinPersonRegistry implements PersonRegistry {
         .getUri();
   }
 
+  /**
+   * Only an affiliation at a customer counts, under the customer's own organization id. Matching on
+   * the institution number, with no call to Cristin, also keeps an affiliation at a discontinued
+   * institution from counting at the institution Cristin redirects it to (NP-51008).
+   */
   private Optional<GenericPair<URI>> collectAffiliation(CristinAffiliation cristinAffiliation) {
-    var institutionUri = URI.create(cristinAffiliation.getInstitution().getUrl());
-    return fetchInstitutionFromCristin(institutionUri)
-        .map(cristinInstitution -> {
-          var institutionId = cristinInstitution.getCorrespondingUnit().getId();
-          return new GenericPair<>(
-              generateCristinIdForOrganization(institutionId),
-              generateCristinIdForOrganization(cristinAffiliation.getUnit().getId()));
-        });
+    return customerOrganizations
+        .forInstitution(cristinAffiliation.getInstitution().getId())
+        .map(organizationId ->
+            new GenericPair<>(
+                organizationId,
+                generateCristinIdForOrganization(cristinAffiliation.getUnit().getId())));
   }
 
   private Optional<CristinPerson> fetchPersonByNinFromCristin(NationalIdentityNumber nin) {

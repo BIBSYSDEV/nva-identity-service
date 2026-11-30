@@ -93,7 +93,8 @@ class UserEntriesCreatorForPersonTest {
             wiremockUri,
             ServiceConstants.API_DOMAIN,
             defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+            new SecretsReader(secretsManagerClient),
+            customerService);
     scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
 
     userCreator = new UserEntriesCreatorForPerson(identityService);

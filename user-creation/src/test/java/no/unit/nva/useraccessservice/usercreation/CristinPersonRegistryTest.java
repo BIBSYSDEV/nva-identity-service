@@ -37,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.impl.DynamoDBCustomerService;
 import no.unit.nva.customer.testing.LocalCustomerServiceDatabase;
 import no.unit.nva.database.IdentityService;
@@ -47,6 +48,7 @@ import no.unit.nva.useraccessservice.constants.ServiceConstants;
 import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.AuthenticationScenarios;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.MockPersonRegistry;
+import no.unit.nva.useraccessservice.usercreation.person.Affiliation;
 import no.unit.nva.useraccessservice.usercreation.person.NationalIdentityNumber;
 import no.unit.nva.useraccessservice.usercreation.person.PersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry;
@@ -103,7 +105,8 @@ class CristinPersonRegistryTest {
             wiremockUri,
             apiDomain,
             defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+            new SecretsReader(secretsManagerClient),
+            customerService);
     this.mockPersonRegistry =
         new MockPersonRegistry(
             cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
@@ -139,7 +142,8 @@ class CristinPersonRegistryTest {
             uriWhereCristinIsUnavailable,
             ServiceConstants.API_DOMAIN,
             defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+            new SecretsReader(secretsManagerClient),
+            customerService);
     var nin = NationalIdentityNumber.fromString(randomNin());
     var exception =
         assertThrows(
@@ -198,6 +202,7 @@ class CristinPersonRegistryTest {
         ServiceConstants.API_DOMAIN,
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
         new SecretsReader(secretsManagerClient),
+        customerService,
         SHORT_REQUEST_TIMEOUT);
   }
 
@@ -260,14 +265,48 @@ class CristinPersonRegistryTest {
         .doesNotContain(personNin);
   }
 
+  /** NP-51008: the affiliation must not count at the customer Cristin redirects to. */
   @Test
-  void shouldExcludeAffiliationWhenInstitutionResolvesToDifferentOrganization() {
-    var person = mockPersonRegistry.personWithActiveAffiliationAtRedirectingInstitution();
+  void shouldExcludeAffiliationWhenInstitutionResolvesToDifferentOrganization() throws Exception {
+    var successorInstitutionId = randomString();
+    customerService.createCustomer(
+        CustomerDto.builder()
+            .withCristinId(
+                URI.create(
+                    "https://"
+                        + ServiceConstants.API_DOMAIN
+                        + "/cristin/organization/"
+                        + successorInstitutionId
+                        + ".0.0.0"))
+            .build());
+    var person =
+        mockPersonRegistry.personWithActiveAffiliationAtRedirectingInstitution(
+            successorInstitutionId);
     var nin = NationalIdentityNumber.fromString(person.nin());
 
     var fetchedPerson = personRegistry.fetchPersonByNin(nin);
+
     assertThat(fetchedPerson.isPresent(), is(equalTo(true)));
     assertThat(fetchedPerson.get().getAffiliations(), emptyIterable());
+    WireMock.verify(0, getRequestedFor(urlPathMatching("/institutions/.*")));
+  }
+
+  @Test
+  void shouldReportAffiliationsAtCustomersOnlyUnderTheCustomersOwnIds() {
+    var person = scenarios.personWithExactlyOneActiveEmploymentUnderATopUnitNotEndingInZeros();
+    var customer = scenarios.fetchCustomersForPerson(person.nin()).getFirst();
+
+    var fetchedPerson =
+        personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(person.nin()));
+
+    Assertions.assertThat(fetchedPerson)
+        .get()
+        .satisfies(found ->
+            Assertions.assertThat(found.getAffiliations())
+                .singleElement()
+                .extracting(Affiliation::getInstitutionId)
+                .isEqualTo(customer.getCristinId()));
+    WireMock.verify(0, getRequestedFor(urlPathMatching("/institutions/.*")));
   }
 
   @Test
@@ -312,7 +351,8 @@ class CristinPersonRegistryTest {
             ServiceConstants.API_DOMAIN,
             new HttpHeaders()
                 .withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
-            new SecretsReader(new FakeSecretsManagerClient()));
+            new SecretsReader(new FakeSecretsManagerClient()),
+            customerService);
     var nin = NationalIdentityNumber.fromString(randomNin());
 
     assertThrows(
@@ -410,7 +450,8 @@ class CristinPersonRegistryTest {
         URI.create(wireMockRuntimeInfo.getHttpsBaseUrl()),
         ServiceConstants.API_DOMAIN,
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
-        secretsReader);
+        secretsReader,
+        customerService);
   }
 
   private static void putCristinCredentials(
@@ -516,6 +557,7 @@ class CristinPersonRegistryTest {
         URI.create(wireMockRuntimeInfo.getHttpBaseUrl()),
         ServiceConstants.API_DOMAIN,
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
-        new SecretsReader(secretsManagerClient));
+        new SecretsReader(secretsManagerClient),
+        customerService);
   }
 }

@@ -206,6 +206,7 @@ class InboundFederationOnTheLinkTest extends InboundFederationHandlerTestBase {
         ServiceConstants.API_DOMAIN,
         defaultRequestHeaders,
         new SecretsReader(secretsManagerClient),
+        customerService,
         requestTimeout);
   }
 }

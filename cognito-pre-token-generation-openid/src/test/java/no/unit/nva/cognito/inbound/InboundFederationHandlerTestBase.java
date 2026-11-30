@@ -111,7 +111,8 @@ abstract class InboundFederationHandlerTestBase {
             wiremockUri,
             ServiceConstants.API_DOMAIN,
             defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+            new SecretsReader(secretsManagerClient),
+            customerService);
 
     context = mock(Context.class);
     logRecorder = LogRecorder.forRoot(InboundFederationHandlerTestBase.class);

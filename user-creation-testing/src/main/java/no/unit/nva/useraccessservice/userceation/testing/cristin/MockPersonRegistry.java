@@ -108,7 +108,7 @@ public class MockPersonRegistry {
     ninToPeople.put(nin, person);
     cristinIdToPeople.put(person.getId(), person);
     wireMockStubs.createStubsForPerson(nin, person);
-    createStubForInstitution(institution.getId(), topUnitIdentifier);
+    rememberTopUnit(institution.getId(), topUnitIdentifier);
 
     return new MockedPersonData(nin, cristinId);
   }
@@ -198,11 +198,15 @@ public class MockPersonRegistry {
     wireMockStubs.createPersonConflictStub();
   }
 
-  public MockedPersonData personWithActiveAffiliationAtRedirectingInstitution() {
+  /**
+   * An active affiliation at a discontinued institution, which Cristin redirects to its successor,
+   * as institution 1937 to 2037 in NP-51008.
+   */
+  public MockedPersonData personWithActiveAffiliationAtRedirectingInstitution(
+      String successorInstitutionId) {
     var nin = randomNin();
     var cristinId = randomString();
     var originalInstitutionId = randomString();
-    var redirectedCorrespondingUnitId = randomString();
 
     var institution =
         new CristinAffiliationInstitution(
@@ -217,7 +221,7 @@ public class MockPersonRegistry {
     cristinIdToPeople.put(person.getId(), person);
     wireMockStubs.createStubsForPerson(nin, person);
     wireMockStubs.createStubForRedirectingInstitution(
-        originalInstitutionId, redirectedCorrespondingUnitId);
+        originalInstitutionId, successorInstitutionId);
 
     return new MockedPersonData(nin, cristinId);
   }
@@ -252,17 +256,17 @@ public class MockPersonRegistry {
     }
     cristinIdToPeople.put(cristinPerson.getId(), cristinPerson);
     wireMockStubs.createStubsForPerson(nin, cristinPerson);
-    institutionIds.forEach(this::createStubForInstitution);
+    institutionIds.forEach(this::rememberTopUnit);
   }
 
-  private void createStubForInstitution(String institutionIdentifier) {
-    createStubForInstitution(institutionIdentifier, institutionIdentifier + ".0.0.0");
+  private void rememberTopUnit(String institutionIdentifier) {
+    rememberTopUnit(institutionIdentifier, institutionIdentifier + ".0.0.0");
   }
 
-  private void createStubForInstitution(String institutionIdentifier, String topUnitIdentifier) {
+  /** The organization a customer at this institution is registered under. */
+  private void rememberTopUnit(String institutionIdentifier, String topUnitIdentifier) {
     this.cristinInstitutionIdToUnitUriMap.put(
         institutionIdentifier, nvaScopedOrganizationCristinId(topUnitIdentifier));
-    wireMockStubs.createStubForInstitution(institutionIdentifier, topUnitIdentifier);
   }
 
   private URI nvaScopedOrganizationCristinId(String identifier) {

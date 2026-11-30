@@ -1,8 +1,10 @@
 package no.unit.nva.cognito.inbound;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static no.unit.nva.cognito.inbound.InboundFederationEvents.EMAIL;
 import static no.unit.nva.cognito.inbound.InboundFederationEvents.FIXTURE_FAMILY_NAME;
 import static no.unit.nva.cognito.inbound.InboundFederationEvents.FIXTURE_GIVEN_NAME;
@@ -23,13 +25,17 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
+import no.unit.nva.stubs.WiremockHttpClient;
+import no.unit.nva.useraccessservice.constants.ServiceConstants;
 import no.unit.nva.useraccessservice.model.IdentityLink;
 import no.unit.nva.useraccessservice.model.LinkedPerson;
 import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.usercreation.UserEntriesCreatorForPerson;
+import no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceLoginNotCompletedException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
+import nva.commons.secrets.SecretsReader;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -109,6 +115,49 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
           assertThat(user.getInstitutionCristinId()).isEqualTo(customer.getCristinId());
           assertThat(user.getInstitution()).isEqualTo(customer.getId());
         });
+  }
+
+  @Test
+  void shouldAskTheRegistryOnceWhateverTheNumberOfAffiliations() {
+    var person = scenarios.personWithTwoActiveEmploymentsInDifferentInstitutions();
+
+    handler.handleRequest(events.feideLogin(person.nin()), context);
+
+    assertThat(scanAllUsers()).hasSize(2);
+    WireMock.verify(1, getRequestedFor(urlPathEqualTo("/persons/resolve")));
+    WireMock.verify(0, getRequestedFor(urlPathMatching("/institutions/.*")));
+  }
+
+  /**
+   * The customer list is ours, so failing to read it is not the registry failing, and the stored
+   * link does not apply.
+   */
+  @Test
+  void shouldAnswerLoginNotCompletedWhenTheCustomerListCannotBeRead() {
+    var failingCustomers = spy(customerService);
+    doThrow(new RuntimeException("Table unavailable")).when(failingCustomers).getCustomers();
+    var registry =
+        CristinPersonRegistry.customPersonRegistry(
+            WiremockHttpClient.create(),
+            wiremockUri,
+            ServiceConstants.API_DOMAIN,
+            defaultRequestHeaders,
+            new SecretsReader(secretsManagerClient),
+            failingCustomers);
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var event = events.feideLogin(person.nin());
+    linkPerson(
+        event,
+        scenarios.getCristinIdForPerson(person.nin()),
+        FIXTURE_GIVEN_NAME,
+        FIXTURE_FAMILY_NAME,
+        clock.instant());
+
+    assertThatThrownBy(() -> handlerWith(registry, clock).handleRequest(event, context))
+        .isInstanceOf(IdentityServiceLoginNotCompletedException.class)
+        .hasMessageContaining(LOGIN_NOT_COMPLETED_CODE);
+    assertThat(logRecorder.asString())
+        .doesNotContain(InboundFederationHandler.ADMITTED_ON_LINK_FILTER_TERM);
   }
 
   @Test
@@ -203,7 +252,7 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
     assertThat(identityService.fetchLinkedPerson(scenarios.getCristinIdForPerson(person.nin())))
         .map(LinkedPerson::customers)
         .contains(Set.of());
-    assertThat(logRecorder.asString()).contains("No customer for institution");
+    assertThat(logRecorder.asString()).contains("has no active affiliation at a customer");
   }
 
   @Test

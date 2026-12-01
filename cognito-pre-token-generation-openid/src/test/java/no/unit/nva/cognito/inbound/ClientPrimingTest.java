@@ -17,6 +17,9 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
 
   private static final String PROVISIONED_CONCURRENCY = "provisioned-concurrency";
   private static final String STEP_FAILED = "failed, continuing without it";
+  private static final String[] TIMED_STEPS = {
+    "person registry=", "link table=", "customer table=", "user table="
+  };
 
   @ParameterizedTest
   @ValueSource(strings = {PROVISIONED_CONCURRENCY, "snap-start"})
@@ -28,7 +31,7 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
     verify(registry).prime();
     assertThat(logRecorder.asString())
         .contains("Primed the clients during " + initializationType)
-        .contains("person registry=", "link table=", "customer table=", "user table=")
+        .contains(TIMED_STEPS)
         .doesNotContain(STEP_FAILED);
   }
 

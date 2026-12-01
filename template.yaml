@@ -1966,9 +1966,7 @@ Resources:
       UserPoolId: !Ref UserPool
       WriteAttributes:
         - custom:feideId
-        - custom:nin
         - custom:feidememberrole
-        - custom:feideIdNin
         - custom:orgFeideDomain
         - custom:firstName
         - custom:lastName

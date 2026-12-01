@@ -75,8 +75,6 @@ public class InboundFederationHandler
       "No national identity number from {} for user {}, keys in idToken {} and userInfo {}";
   private static final String NO_NAME_MESSAGE =
       "No name from {} for user {}, keys in idToken {} and userInfo {}";
-  private static final String NAME_MATCH_MESSAGE =
-      "Name from {} for user {} matches the registry: {}";
   private static final String NOT_ADMITTED_MESSAGE = "User {} not admitted on link: {}";
   private static final String REGISTRY = "person registry";
   private static final String LINK = "link";
@@ -162,12 +160,6 @@ public class InboundFederationHandler
             .or(() -> createPerson(personRegistry, login, nin))
             .orElseThrow(IdentityServiceLoginNotCompletedException::new);
     var registryAnswered = clock.instant();
-    // TODO: Measures how often the name check behind admitOnLink would pass. Remove in NP-51975.
-    LOGGER.info(
-        NAME_MATCH_MESSAGE,
-        login.providerName(),
-        login.username(),
-        login.hasName(person.getFirstname(), person.getSurname()));
     var customers = ActiveCustomers.forPerson(person, customerService);
     userCreator.createUsers(new UserCreationContext(person, customers, login.feideIdentifier()));
     writeLinkAndPersonRows(login, person, customers, registryAnswered);

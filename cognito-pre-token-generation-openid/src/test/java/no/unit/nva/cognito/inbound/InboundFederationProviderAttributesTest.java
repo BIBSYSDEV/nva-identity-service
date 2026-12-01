@@ -24,7 +24,9 @@ import static no.unit.nva.useraccessservice.userceation.testing.cristin.RandomNi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -131,20 +133,20 @@ class InboundFederationProviderAttributesTest extends InboundFederationHandlerTe
   }
 
   @Test
-  void shouldMatchTheRegistryNameWhenFeideSendsTheNameAsAList() {
-    var registry = registryAnswering(FIXTURE_GIVEN_NAME, FIXTURE_FAMILY_NAME);
+  void shouldReadTheNameWhenFeideSendsItAsAList() {
+    var registry = registryThatCreatesThePerson();
     var event = events.feideLogin(randomNin());
     attributesOf(event).getUserInfo().put(GIVEN_NAME_ATTRIBUTE, List.of(FIXTURE_GIVEN_NAME));
     attributesOf(event).getUserInfo().put(SURNAME_ATTRIBUTE, List.of(FIXTURE_FAMILY_NAME));
 
     handlerWith(registry, clock).handleRequest(event, context);
 
-    assertThat(logRecorder.asString()).contains("matches the registry: true");
+    verify(registry).createPerson(any(), eq(FIXTURE_GIVEN_NAME), eq(FIXTURE_FAMILY_NAME));
   }
 
   @Test
   void shouldFallBackToTheFullNameWhenFeideSendsAListThatStartsWithNull() {
-    var registry = registryAnswering(FIXTURE_GIVEN_NAME, FIXTURE_FAMILY_NAME);
+    var registry = registryThatCreatesThePerson();
     var event = events.feideLogin(randomNin());
     var fullName = FIXTURE_GIVEN_NAME + " " + FIXTURE_FAMILY_NAME;
     attributesOf(event).getUserInfo().put(GIVEN_NAME_ATTRIBUTE, Collections.singletonList(null));
@@ -152,19 +154,7 @@ class InboundFederationProviderAttributesTest extends InboundFederationHandlerTe
 
     handlerWith(registry, clock).handleRequest(event, context);
 
-    assertThat(logRecorder.asString()).contains("matches the registry: true");
-  }
-
-  @Test
-  void shouldLogThatTheNameDoesNotMatchWhenTheRegistryKnowsThePersonByAnotherName() {
-    var registry = registryAnswering(OTHER_GIVEN_NAME, OTHER_FAMILY_NAME);
-    var event = events.feideLogin(randomNin());
-
-    handlerWith(registry, clock).handleRequest(event, context);
-
-    assertThat(logRecorder.asString())
-        .contains(
-            "Name from Dataporten for user " + usernameOf(event) + " matches the registry: false");
+    verify(registry).createPerson(any(), eq(FIXTURE_GIVEN_NAME), eq(FIXTURE_FAMILY_NAME));
   }
 
   @Test
@@ -189,12 +179,19 @@ class InboundFederationProviderAttributesTest extends InboundFederationHandlerTe
         .doesNotContain(nin, FIXTURE_GIVEN_NAME, FIXTURE_FAMILY_NAME, EMAIL);
   }
 
-  private static PersonRegistry registryAnswering(String givenName, String familyName) {
+  /** Knows nobody, so the handler creates the person with the name the provider sent. */
+  private static PersonRegistry registryThatCreatesThePerson() {
     var registry = mock(PersonRegistry.class);
-    when(registry.fetchPersonByNin(any()))
+    when(registry.fetchPersonByNin(any())).thenReturn(Optional.empty());
+    when(registry.createPerson(any(), any(), any()))
         .thenReturn(
             Optional.of(
-                new Person(randomPersonId(), randomString(), givenName, familyName, List.of())));
+                new Person(
+                    randomPersonId(),
+                    randomString(),
+                    FIXTURE_GIVEN_NAME,
+                    FIXTURE_FAMILY_NAME,
+                    List.of())));
     return registry;
   }
 }

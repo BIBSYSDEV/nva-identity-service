@@ -200,7 +200,10 @@ class CreateUserHandlerTest extends HandlerTest {
 
   private Set<RoleDto> randomRoles() {
     var role =
-        RoleDto.newBuilder().withRoleName(randomRoleNameButNot(RoleName.APPLICATION_ADMIN)).build();
+        RoleDto.newBuilder()
+            .withRoleName(
+                randomRoleNameButNot(RoleName.APPLICATION_ADMIN, RoleName.CLINICAL_TRIAL_ADMIN))
+            .build();
     addRoleToIdentityServiceBecauseNonExistingRolesAreIgnored(role);
     return Set.of(role);
   }
@@ -369,7 +372,7 @@ class CreateUserHandlerTest extends HandlerTest {
             person.nin(),
             person.cristinIdentifier(),
             customer.getId(),
-            appAdminRole(),
+            roleSetOf(RoleName.APPLICATION_ADMIN),
             ViewingScope.defaultViewingScope(randomCristinOrganization()));
 
     var request = createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION);
@@ -377,8 +380,25 @@ class CreateUserHandlerTest extends HandlerTest {
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_FORBIDDEN)));
   }
 
-  private Set<RoleDto> appAdminRole() {
-    var role = RoleDto.newBuilder().withRoleName(RoleName.APPLICATION_ADMIN).build();
+  @Test
+  void shouldDenyAccessWhenInstitutionAdminTriesToCreateAClinicalTrialAdmin() throws IOException {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    var requestBody =
+        new CreateUserRequest(
+            person.nin(),
+            person.cristinIdentifier(),
+            customer.getId(),
+            roleSetOf(RoleName.CLINICAL_TRIAL_ADMIN),
+            ViewingScope.defaultViewingScope(randomCristinOrganization()));
+
+    var request = createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION);
+    var response = sendRequest(request, Problem.class);
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_FORBIDDEN)));
+  }
+
+  private Set<RoleDto> roleSetOf(RoleName roleName) {
+    var role = RoleDto.newBuilder().withRoleName(roleName).build();
     addRoleToIdentityServiceBecauseNonExistingRolesAreIgnored(role);
     return Set.of(role);
   }
@@ -408,7 +428,7 @@ class CreateUserHandlerTest extends HandlerTest {
             person.nin(),
             person.cristinIdentifier(),
             customer.getId(),
-            appAdminRole(),
+            roleSetOf(RoleName.APPLICATION_ADMIN),
             ViewingScope.defaultViewingScope(randomCristinOrganization()));
 
     var request = createRequest(requestBody, customer, MANAGE_CUSTOMERS);

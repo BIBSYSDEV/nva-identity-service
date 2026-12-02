@@ -1,5 +1,6 @@
 package no.unit.nva.handlers;
 
+import static no.unit.nva.handlers.RestrictedRoles.ROLES_REQUIRING_MANAGE_CUSTOMERS;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.apigateway.AccessRight.MANAGE_OWN_AFFILIATION;
 
@@ -10,6 +11,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService;
@@ -94,7 +96,7 @@ public class UpdateUserHandler extends HandlerAccessingUser<UserDto, Void> {
     return requestInfo.userIsAuthorized(MANAGE_OWN_AFFILIATION)
         && requestInfo.getCurrentCustomer().equals(existingUser.getInstitution())
         && identifyingFields(existingUser).equals(identifyingFields(input))
-        && !isAlteringAppAdmin(input, existingUser);
+        && !isAlteringRestrictedRoles(input, existingUser);
   }
 
   private static List<Object> identifyingFields(UserDto user) {
@@ -106,12 +108,15 @@ public class UpdateUserHandler extends HandlerAccessingUser<UserDto, Void> {
         user.getFeideIdentifier());
   }
 
-  private boolean isAlteringAppAdmin(UserDto input, UserDto existingUser) {
-    var newRoles = input.getRoles().stream().map(RoleDto::getRoleName).collect(Collectors.toSet());
-    var existingRoles =
-        existingUser.getRoles().stream().map(RoleDto::getRoleName).collect(Collectors.toSet());
-    return newRoles.contains(RoleName.APPLICATION_ADMIN)
-        != existingRoles.contains(RoleName.APPLICATION_ADMIN);
+  private boolean isAlteringRestrictedRoles(UserDto input, UserDto existingUser) {
+    return !restrictedRoles(input).equals(restrictedRoles(existingUser));
+  }
+
+  private static Set<RoleName> restrictedRoles(UserDto user) {
+    return user.getRoles().stream()
+        .map(RoleDto::getRoleName)
+        .filter(ROLES_REQUIRING_MANAGE_CUSTOMERS::contains)
+        .collect(Collectors.toSet());
   }
 
   private void validateRequest(UserDto input, RequestInfo requestInfo)

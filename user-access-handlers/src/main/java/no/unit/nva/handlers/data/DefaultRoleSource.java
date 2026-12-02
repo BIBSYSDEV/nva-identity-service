@@ -98,7 +98,7 @@ public class DefaultRoleSource implements RoleSource {
   private static final RoleDto CLINICAL_TRIAL_ADMIN_ROLE =
       RoleDto.newBuilder()
           .withRoleName(RoleName.CLINICAL_TRIAL_ADMIN)
-          .withAccessRights(List.of(MANAGE_CLINICAL_TRIALS_ALL))
+          .withAccessRights(List.of(MANAGE_CLINICAL_TRIALS_ALL, MANAGE_ALL_PROJECTS))
           .build();
 
   @Override

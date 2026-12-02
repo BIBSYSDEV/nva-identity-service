@@ -145,7 +145,8 @@ public class DefaultRoleSourceTest {
     var clinicalTrialAdminRole = getRoleByName(RoleName.CLINICAL_TRIAL_ADMIN);
 
     assertThat(
-        clinicalTrialAdminRole.getAccessRights(), containsInAnyOrder(MANAGE_CLINICAL_TRIALS_ALL));
+        clinicalTrialAdminRole.getAccessRights(),
+        containsInAnyOrder(MANAGE_CLINICAL_TRIALS_ALL, MANAGE_ALL_PROJECTS));
   }
 
   @Test

@@ -4,6 +4,7 @@ import static java.net.HttpURLConnection.HTTP_CREATED;
 import static java.net.HttpURLConnection.HTTP_OK;
 import static java.util.Objects.isNull;
 import static no.unit.nva.customer.Constants.defaultCustomerService;
+import static no.unit.nva.handlers.RestrictedRoles.ROLES_REQUIRING_MANAGE_CUSTOMERS;
 import static no.unit.nva.useraccessservice.usercreation.person.NationalIdentityNumber.fromString;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.apigateway.AccessRight.MANAGE_OWN_AFFILIATION;
@@ -24,7 +25,6 @@ import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.database.IdentityService;
 import no.unit.nva.handlers.models.CreateUserRequest;
 import no.unit.nva.useraccessservice.model.RoleDto;
-import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.usercreation.UserCreationContext;
 import no.unit.nva.useraccessservice.usercreation.UserEntriesCreatorForPerson;
@@ -261,7 +261,7 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
 
     var roles = input.roles().stream().map(RoleDto::getRoleName).collect(Collectors.toSet());
 
-    if (roles.contains(RoleName.APPLICATION_ADMIN)
+    if (roles.stream().anyMatch(ROLES_REQUIRING_MANAGE_CUSTOMERS::contains)
         || !requestInfo.userIsAuthorized(MANAGE_OWN_AFFILIATION)
         || !requestInfo.getCurrentCustomer().equals(input.customerId())) {
       throw new ForbiddenException();

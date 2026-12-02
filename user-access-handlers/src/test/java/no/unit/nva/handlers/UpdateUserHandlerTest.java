@@ -109,8 +109,11 @@ public class UpdateUserHandlerTest extends HandlerTest {
   private UserDto createUserUpdate(UserDto userDto) throws InvalidEntryInternalException {
     var anotherRoleName =
         userDto.getRoles().isEmpty()
-            ? randomRoleNameButNot(RoleName.APPLICATION_ADMIN)
-            : randomRoleNameButNot(userDto.getRoles().iterator().next().getRoleName());
+            ? randomRoleNameButNot(RoleName.APPLICATION_ADMIN, RoleName.CLINICAL_TRIAL_ADMIN)
+            : randomRoleNameButNot(
+                RoleName.APPLICATION_ADMIN,
+                RoleName.CLINICAL_TRIAL_ADMIN,
+                userDto.getRoles().iterator().next().getRoleName());
     var someOtherRole = RoleDto.newBuilder().withRoleName(anotherRoleName).build();
     return userDto
         .copy()
@@ -334,6 +337,21 @@ public class UpdateUserHandlerTest extends HandlerTest {
     assertThat(gatewayResponse.getStatusCode(), is(equalTo(HttpStatus.SC_FORBIDDEN)));
   }
 
+  @Test
+  void shouldDenyAccessWhenInstitutionAdminTriesToCreateAClinicalTrialAdmin()
+      throws IOException, ConflictException, NotFoundException {
+    var existingUser = storeUserInDatabase(sampleUser());
+    var userUpdate = createUserUpdateWithRoles(existingUser, List.of(getClinicalTrialAdminRole()));
+
+    var gatewayResponse =
+        sendUpdateRequestForInstitutionAdmin(userUpdate.getUsername(), userUpdate, UserDto.class);
+    assertThat(gatewayResponse.getStatusCode(), is(equalTo(HttpStatus.SC_FORBIDDEN)));
+  }
+
+  private static RoleDto getClinicalTrialAdminRole() {
+    return RoleDto.newBuilder().withRoleName(RoleName.CLINICAL_TRIAL_ADMIN).build();
+  }
+
   private <I, O> GatewayResponse<O> sendUpdateRequestForInstitutionAdmin(
       String userId, I userUpdate, Class<O> responseType) throws IOException {
     var updateUserHandler = new UpdateUserHandler(databaseService, new Environment());
@@ -406,7 +424,8 @@ public class UpdateUserHandlerTest extends HandlerTest {
 
   private static RoleDto getRandomRole() {
     return RoleDto.newBuilder()
-        .withRoleName(randomRoleNameButNot(RoleName.APPLICATION_ADMIN))
+        .withRoleName(
+            randomRoleNameButNot(RoleName.APPLICATION_ADMIN, RoleName.CLINICAL_TRIAL_ADMIN))
         .build();
   }
 

@@ -2,7 +2,11 @@ package no.unit.nva.database;
 
 import static java.util.Objects.nonNull;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
 import no.unit.nva.useraccessservice.dao.RoleDb;
 import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
@@ -13,6 +17,7 @@ import nva.commons.core.attempt.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
+import software.amazon.awssdk.enhanced.dynamodb.model.ReadBatch;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
 public class RoleService extends DatabaseSubService {
@@ -69,6 +74,30 @@ public class RoleService extends DatabaseSubService {
 
   protected RoleDb fetchRoleDb(RoleDb queryObject) {
     return table.getItem(queryObject);
+  }
+
+  /**
+   * Reads the roles in one request, each role once, and leaves out a role that does not exist.
+   * Every page of the result is read, so keys DynamoDB leaves unprocessed are asked for again.
+   */
+  protected List<RoleDb> fetchRoleDbs(Collection<RoleDb> queryObjects) {
+    var distinctRoles =
+        queryObjects.stream()
+            .collect(Collectors.groupingBy(RoleDb::getPrimaryKeyHashKey))
+            .values()
+            .stream()
+            .map(List::getFirst)
+            .toList();
+    if (distinctRoles.isEmpty()) {
+      return Collections.emptyList();
+    }
+    var readBatch = ReadBatch.builder(RoleDb.class).mappedTableResource(table);
+    distinctRoles.forEach(readBatch::addGetItem);
+    return client
+        .batchGetItem(request -> request.readBatches(readBatch.build()))
+        .resultsForTable(table)
+        .stream()
+        .toList();
   }
 
   /**

@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -66,9 +67,11 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.BatchGetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ComparisonOperator;
 import software.amazon.awssdk.services.dynamodb.model.Condition;
 import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 class IdentityServiceTest extends LocalIdentityService {
@@ -81,6 +84,8 @@ class IdentityServiceTest extends LocalIdentityService {
 
   private static final URI SOME_INSTITUTION = randomCristinOrgId();
   private static final URI SOME_OTHER_INSTITUTION = randomCristinOrgId();
+  private static final List<RoleName> THREE_ROLES =
+      List.of(RoleName.DOI_CURATOR, RoleName.SUPPORT_CURATOR, RoleName.PUBLISHING_CURATOR);
   private IdentityService identityService;
   private DynamoDbTable<RoleDb> rolesTable;
   private DynamoDbTable<UserDao> usersTable;
@@ -365,6 +370,52 @@ class IdentityServiceTest extends LocalIdentityService {
     countingService.updateUser(existingUser.copy().withGivenName(randomString()).build());
 
     verify(countingClient, times(1)).getItem(any(GetItemRequest.class));
+  }
+
+  @Test
+  void shouldReadTheRolesOfAnEntryInOneRequest() throws Exception {
+    var existingUser = userWithRolesAddedToDb(THREE_ROLES);
+    var countingClient = spy(localDynamo);
+    var countingService = new IdentityServiceImpl(countingClient);
+
+    var updatedUser =
+        countingService.updateUser(existingUser.copy().withGivenName(randomString()).build());
+
+    verify(countingClient, times(1)).getItem(any(GetItemRequest.class));
+    verify(countingClient, times(1)).batchGetItemPaginator(any(BatchGetItemRequest.class));
+    Assertions.assertThat(updatedUser.getRoles())
+        .containsExactlyInAnyOrderElementsOf(existingUser.getRoles());
+  }
+
+  @Test
+  void shouldNotWriteAnUnchangedEntryWithSeveralRoles() throws Exception {
+    var existingUser = userWithRolesAddedToDb(THREE_ROLES);
+    var countingClient = spy(localDynamo);
+
+    new IdentityServiceImpl(countingClient).updateUser(existingUser);
+
+    verify(countingClient, never()).putItem(any(PutItemRequest.class));
+  }
+
+  @Test
+  void shouldNotAskForRolesWhenTheEntryHasNone() throws Exception {
+    var existingUser = createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, null);
+    var countingClient = spy(localDynamo);
+
+    new IdentityServiceImpl(countingClient)
+        .updateUser(existingUser.copy().withGivenName(randomString()).build());
+
+    verify(countingClient, never()).batchGetItemPaginator(any(BatchGetItemRequest.class));
+  }
+
+  private UserDto userWithRolesAddedToDb(List<RoleName> roleNames) throws Exception {
+    var roles =
+        roleNames.stream().map(roleName -> createRole(roleName, AccessRight.MANAGE_DOI)).toList();
+    addRolesIfTheyDoNotExist(roles);
+    var user =
+        createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null).copy().withRoles(roles).build();
+    identityService.addUser(user);
+    return identityService.getUser(user);
   }
 
   private UserDto cloneAndAddNewRoleAndViewingScope(UserDto existingUser)

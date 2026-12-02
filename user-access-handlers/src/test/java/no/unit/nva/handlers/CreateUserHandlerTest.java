@@ -33,6 +33,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
@@ -606,6 +608,26 @@ class CreateUserHandlerTest extends HandlerTest {
         matchesPattern(
             ".*Person (.*) has no active affiliations with an Institution that"
                 + " is an NVA customer.*"));
+  }
+
+  @Test
+  void shouldReturnConflictErrorWhenThePersonsOnlyActiveAffiliationIsAtAnInactiveCustomer()
+      throws Exception {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    customer.setInactiveFrom(Instant.now().minus(Duration.ofDays(1)));
+    customerService.updateCustomer(customer.getIdentifier(), customer);
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person, customer.getId(), ViewingScope.defaultViewingScope(customer.getCristinId()));
+    var request = createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION);
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+    assertThat(
+        response.getBodyObject(Problem.class).getDetail(),
+        containsString("has no active affiliations with an Institution that is an NVA customer"));
   }
 
   @Test

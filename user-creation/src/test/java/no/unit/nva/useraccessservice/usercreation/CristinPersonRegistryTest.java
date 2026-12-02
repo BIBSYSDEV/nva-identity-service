@@ -305,6 +305,21 @@ class CristinPersonRegistryTest {
   }
 
   @Test
+  void shouldReportNoAffiliationAtAnInactiveCustomer() throws Exception {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = scenarios.fetchCustomersForPerson(person.nin()).getFirst();
+    customer.setInactiveFrom(Instant.now().minus(Duration.ofDays(1)));
+    customerService.updateCustomer(customer.getIdentifier(), customer);
+
+    var fetchedPerson =
+        personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(person.nin()));
+
+    Assertions.assertThat(fetchedPerson)
+        .get()
+        .satisfies(found -> Assertions.assertThat(found.getAffiliations()).isEmpty());
+  }
+
+  @Test
   void shouldReturnEmptyListOfAffiliationsIfFieldIsMissingInCristinOnGetPerson() {
     var personNin = scenarios.personWithoutAffiliations().nin();
     var nin = NationalIdentityNumber.fromString(personNin);

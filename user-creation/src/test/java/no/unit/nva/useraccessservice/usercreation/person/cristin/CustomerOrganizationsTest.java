@@ -16,6 +16,8 @@ import no.unit.nva.customer.service.CustomerService;
 import nva.commons.logutils.LogRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CustomerOrganizationsTest {
 
@@ -106,6 +108,29 @@ class CustomerOrganizationsTest {
     assertThat(logRecorder.asString()).contains("share Cristin institution 185");
   }
 
+  @Test
+  void shouldLeaveOutAnInactiveCustomer() {
+    when(customerService.getCustomers())
+        .thenReturn(List.of(customer(UNIVERSITY_OF_BERGEN), inactiveCustomer(SIKT)));
+
+    var customers = customerOrganizations.current();
+
+    assertThat(customers.forInstitution("184")).contains(UNIVERSITY_OF_BERGEN);
+    assertThat(customers.forInstitution("20754")).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"185.90.0.0, 185.0.0.0", "185.0.0.0, 185.90.0.0"})
+  void shouldChooseTheActiveCustomerWhenAnInactiveOneSharesItsInstitution(
+      String activeUnit, String inactiveUnit) {
+    var active = URI.create(ORGANIZATIONS + activeUnit);
+    when(customerService.getCustomers())
+        .thenReturn(
+            List.of(customer(active), inactiveCustomer(URI.create(ORGANIZATIONS + inactiveUnit))));
+
+    assertThat(customerOrganizations.current().forInstitution("185")).contains(active);
+  }
+
   private void customersAre(URI... organizationIds) {
     when(customerService.getCustomers())
         .thenReturn(
@@ -114,5 +139,12 @@ class CustomerOrganizationsTest {
 
   private static CustomerDto customer(URI organizationId) {
     return CustomerDto.builder().withCristinId(organizationId).build();
+  }
+
+  private static CustomerDto inactiveCustomer(URI organizationId) {
+    return CustomerDto.builder()
+        .withCristinId(organizationId)
+        .withInactiveFrom(Instant.now().minus(Duration.ofDays(1)))
+        .build();
   }
 }

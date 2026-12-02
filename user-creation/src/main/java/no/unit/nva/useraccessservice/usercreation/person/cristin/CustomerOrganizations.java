@@ -18,11 +18,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The Cristin organization id of each customer, by the number of the Cristin institution it belongs
- * to: the first part of the id, as 185 for the University of Oslo, whose id ends in 185.90.0.0. The
- * ids are the customers' own, so none is built from a number. The list is read on first use and
- * again once it is older than the max age the caller chooses, so a new or removed customer is seen
- * within that time.
+ * The Cristin organization id of each active customer, by the number of the Cristin institution it
+ * belongs to: the first part of the id, as 185 for the University of Oslo, whose id ends in
+ * 185.90.0.0. The ids are the customers' own, so none is built from a number. The list is read on
+ * first use and again once it is older than the max age the caller chooses, so a new, removed,
+ * deactivated or reactivated customer is seen within that time.
  */
 final class CustomerOrganizations {
 
@@ -53,6 +53,7 @@ final class CustomerOrganizations {
   private Snapshot read() {
     var byInstitution =
         customerService.getCustomers().stream()
+            .filter(CustomerDto::isActive)
             .map(CustomerDto::getCristinId)
             .filter(Objects::nonNull)
             .collect(
@@ -74,8 +75,8 @@ final class CustomerOrganizations {
   }
 
   /**
-   * No two customers share an institution in any environment today. Should two do, the lowest id
-   * wins, so that every login makes the same choice until someone fixes the customers.
+   * No two active customers share an institution in any environment today. Should two do, the
+   * lowest id wins, so that every login makes the same choice until someone fixes the customers.
    */
   private static URI stableChoice(URI first, URI second) {
     var chosen = first.toString().compareTo(second.toString()) <= 0 ? first : second;

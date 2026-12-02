@@ -31,6 +31,7 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.Iden
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUnavailableException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamBodyParsingException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamInternalServerErrorException;
+import nva.commons.core.Environment;
 import nva.commons.core.JacocoGenerated;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -96,6 +97,14 @@ public class InboundFederationHandler
         defaultIdentityService(DEFAULT_DYNAMO_CLIENT),
         CristinPersonRegistry.defaultPersonRegistry(),
         Clock.systemUTC());
+    primeClients();
+  }
+
+  @JacocoGenerated
+  private void primeClients() {
+    var initializationType = new Environment().readEnv(ClientPriming.INITIALIZATION_TYPE_VARIABLE);
+    new ClientPriming(personRegistry, identityService, customerService, clock)
+        .primeFor(initializationType);
   }
 
   public InboundFederationHandler(

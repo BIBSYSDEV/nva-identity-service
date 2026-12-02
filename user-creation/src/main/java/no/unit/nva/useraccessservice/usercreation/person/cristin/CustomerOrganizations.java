@@ -18,11 +18,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The Cristin organization id of each active customer, by the number of the Cristin institution it
- * belongs to: the first part of the id, as 185 for the University of Oslo, whose id ends in
- * 185.90.0.0. The ids are the customers' own, so none is built from a number. The list is read on
- * first use and again once it is older than the max age the caller chooses, so a new, removed,
- * deactivated or reactivated customer is seen within that time.
+ * Maps a Cristin institution number to the active customer registered under it, from a customer
+ * list kept in memory.
+ *
+ * <ul>
+ *   <li>The number is the first part of the customer's Cristin id, as 185 in {@code 185.90.0.0}.
+ *   <li>It answers with the customer's own id, since a top unit need not end in {@code .0.0.0}.
+ *   <li>The list is read on first use and again once it is older than the max age.
+ * </ul>
  */
 final class CustomerOrganizations {
 
@@ -42,7 +45,7 @@ final class CustomerOrganizations {
     this.maxAge = maxAge;
   }
 
-  /** The list as it is now, so that one snapshot serves all of a person's affiliations. */
+  /** Take one snapshot per person, so that all of the person's affiliations meet the same list. */
   Snapshot current() {
     if (isNull(snapshot) || isTooOld(snapshot)) {
       snapshot = read();
@@ -75,8 +78,8 @@ final class CustomerOrganizations {
   }
 
   /**
-   * No two active customers share an institution in any environment today. Should two do, the
-   * lowest id wins, so that every login makes the same choice until someone fixes the customers.
+   * Two active customers should not share an institution. If they do, the lowest id wins, so that
+   * every login makes the same choice until someone fixes the customers.
    */
   private static URI stableChoice(URI first, URI second) {
     var chosen = first.toString().compareTo(second.toString()) <= 0 ? first : second;

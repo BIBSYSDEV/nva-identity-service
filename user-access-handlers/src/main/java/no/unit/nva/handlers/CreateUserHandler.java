@@ -59,6 +59,9 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
   private static final String NO_ACTIVE_AFFILIATION_AT_A_CUSTOMER =
       "Person %s has no active affiliations with an Institution that is an NVA customer";
 
+  private static final String NO_ACTIVE_AFFILIATION_AT_THE_CUSTOMER =
+      "Person %s has no active affiliation at customer %s";
+
   /**
    * An administrator may create a customer and its first user right after, so every request reads
    * the customer list.
@@ -156,13 +159,16 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
         customersWithActiveAffiliations.stream().filter(customerByIdOrCristinId(input)).toList();
 
     if (customersFilteredByInput.isEmpty()) {
-      LOGGER.error(
+      LOGGER.warn(
           "Person '{}' is affiliated with [{}], which does not include input customer '{}'",
           person.getIdentifier(),
           customersWithActiveAffiliations.stream()
               .map(c -> c.getCristinId() + ":" + c.getId())
               .collect(Collectors.joining(", ")),
           input.customerId());
+      throw new ConflictException(
+          String.format(
+              NO_ACTIVE_AFFILIATION_AT_THE_CUSTOMER, person.getIdentifier(), input.customerId()));
     }
 
     var customers =

@@ -631,6 +631,26 @@ class CreateUserHandlerTest extends HandlerTest {
   }
 
   @Test
+  void shouldReturnConflictErrorWhenThePersonHasNoActiveAffiliationAtTheRequestedCustomer()
+      throws IOException {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var otherCustomer = randomCustomer();
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person,
+            otherCustomer.getId(),
+            ViewingScope.defaultViewingScope(otherCustomer.getCristinId()));
+    var request = createRequest(requestBody, otherCustomer, MANAGE_OWN_AFFILIATION);
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+    assertThat(
+        response.getBodyObject(Problem.class).getDetail(),
+        containsString("has no active affiliation at customer " + otherCustomer.getId()));
+  }
+
+  @Test
   void shouldReturnConflictErrorWhenPersonIsNotRegisteredInPersonRegistry() throws IOException {
     var person = scenarios.personThatIsNotRegisteredInPersonRegistry();
     var customer = randomCustomer();
@@ -653,7 +673,7 @@ class CreateUserHandlerTest extends HandlerTest {
   @Test
   void shouldReturnBadGatewayWhenSomethingUnexpectedError() throws IOException {
     var person = scenarios.personWithExactlyOneActiveEmployment();
-    var customer = randomCustomer();
+    var customer = fetchSomeCustomerForThePerson(person);
     var requestBody =
         sampleRequestForExistingPersonCustomerAndRoles(
             person,

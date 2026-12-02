@@ -10,7 +10,6 @@ import static nva.commons.core.attempt.Try.attempt;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
@@ -171,12 +170,8 @@ public class UserService extends DatabaseSubService {
     return currentUser.copy().withRoles(roles).build();
   }
 
-  // TODO: use batch query for minimizing the cost.
   private List<RoleDb> currentRoles(UserDao currentUser) {
-    return currentUser.getRolesNonNull().stream()
-        .map(roleService::fetchRoleDb)
-        .filter(Objects::nonNull)
-        .collect(Collectors.toList());
+    return roleService.fetchRoleDbs(currentUser.getRolesNonNull());
   }
 
   private void checkUserDoesNotAlreadyExist(UserDto user) throws ConflictException {

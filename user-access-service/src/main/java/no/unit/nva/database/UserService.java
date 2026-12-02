@@ -193,15 +193,17 @@ public class UserService extends DatabaseSubService {
    * Update an existing user.
    *
    * @param updateObject the updated user information.
+   * @return the user as stored now: what was written, or the existing user when nothing changed.
    * @throws NotFoundException when there is no user with the same username in the database.
    */
-  public void updateUser(UserDto updateObject) throws NotFoundException {
-
-    UserDto existingUser = getExistingUserOrSendNotFoundError(updateObject);
-    UserDao updatedObjectWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(updateObject));
+  public UserDto updateUser(UserDto updateObject) throws NotFoundException {
+    var existingUser = getExistingUserOrSendNotFoundError(updateObject);
+    var updatedObjectWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(updateObject));
     if (userHasChanged(existingUser, updatedObjectWithSyncedRoles)) {
       updateTable(updatedObjectWithSyncedRoles);
+      return updatedObjectWithSyncedRoles.toUserDto();
     }
+    return existingUser;
   }
 
   private UserDto getExistingUserOrSendNotFoundError(UserDto queryObject) throws NotFoundException {

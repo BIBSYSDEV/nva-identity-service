@@ -92,12 +92,10 @@ public class InboundFederationHandler
 
   @JacocoGenerated
   public InboundFederationHandler() {
-    var customerService = defaultCustomerService(DEFAULT_DYNAMO_CLIENT);
     this(
-        customerService,
+        defaultCustomerService(DEFAULT_DYNAMO_CLIENT),
         defaultIdentityService(DEFAULT_DYNAMO_CLIENT),
-        CristinPersonRegistry.defaultPersonRegistry(
-            customerService, CristinPersonRegistry.CUSTOMER_LIST_MAX_AGE),
+        CristinPersonRegistry.defaultPersonRegistry(),
         Clock.systemUTC());
     primeClients();
   }

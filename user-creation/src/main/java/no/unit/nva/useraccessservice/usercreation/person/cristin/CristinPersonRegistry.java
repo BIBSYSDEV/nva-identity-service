@@ -8,6 +8,7 @@ import static java.net.HttpURLConnection.HTTP_NOT_FOUND;
 import static java.net.HttpURLConnection.HTTP_UNAUTHORIZED;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
+import static no.unit.nva.customer.Constants.defaultCustomerService;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_NAME;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_VALUE;
 import static nva.commons.core.StringUtils.isBlank;
@@ -98,6 +99,12 @@ public final class CristinPersonRegistry implements PersonRegistry {
   public static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ofMinutes(15);
 
   /**
+   * How old the customer list may get in user creation: not at all, since an administrator may
+   * create a customer and then its first user straight away.
+   */
+  public static final Duration FRESH_CUSTOMER_LIST_MAX_AGE = Duration.ZERO;
+
+  /**
    * Time limit for the priming call, connecting included. Priming normally runs before any login,
    * but a runtime restarted after a timeout initializes again inside the next login.
    */
@@ -138,13 +145,20 @@ public final class CristinPersonRegistry implements PersonRegistry {
     this.requestTimeout = requestTimeout;
   }
 
-  /**
-   * The registry matches affiliations to customers in a customer list read again once it is older
-   * than {@code customerListMaxAge}; a new or removed customer is seen within that time.
-   */
+  /** Reads the customer list again once it is {@link #CUSTOMER_LIST_MAX_AGE} old, for logins. */
   @JacocoGenerated
-  public static PersonRegistry defaultPersonRegistry(
-      CustomerService customerService, Duration customerListMaxAge) {
+  public static PersonRegistry defaultPersonRegistry() {
+    return defaultPersonRegistry(CUSTOMER_LIST_MAX_AGE);
+  }
+
+  /** Reads the customer list for every lookup, so that a customer created a moment ago is found. */
+  @JacocoGenerated
+  public static PersonRegistry defaultPersonRegistryWithFreshCustomerList() {
+    return defaultPersonRegistry(FRESH_CUSTOMER_LIST_MAX_AGE);
+  }
+
+  @JacocoGenerated
+  private static PersonRegistry defaultPersonRegistry(Duration customerListMaxAge) {
     var defaultRequestHeaders =
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
     return personRegistry(
@@ -153,7 +167,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         ServiceConstants.API_DOMAIN,
         defaultRequestHeaders,
         new SecretsReader(),
-        new CustomerOrganizations(customerService, Clock.systemUTC(), customerListMaxAge),
+        new CustomerOrganizations(defaultCustomerService(), Clock.systemUTC(), customerListMaxAge),
         DEFAULT_REQUEST_TIMEOUT);
   }
 

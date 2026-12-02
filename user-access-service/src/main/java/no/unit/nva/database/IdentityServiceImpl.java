@@ -84,8 +84,7 @@ public class IdentityServiceImpl implements IdentityService {
 
   @Override
   public UserDto updateUser(UserDto user) throws NotFoundException {
-    this.userService.updateUser(user);
-    return this.userService.getUser(user);
+    return this.userService.updateUser(user);
   }
 
   @Override

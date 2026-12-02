@@ -146,7 +146,7 @@ class CreateUserHandlerTest extends HandlerTest {
         DEFAULT_REQUEST_HEADERS,
         new SecretsReader(secretsManagerClient),
         customerServiceForTheRegistry,
-        CreateUserHandler.CUSTOMER_LIST_MAX_AGE);
+        CristinPersonRegistry.FRESH_CUSTOMER_LIST_MAX_AGE);
   }
 
   private DynamoDBCustomerService initializeCustomerService() {

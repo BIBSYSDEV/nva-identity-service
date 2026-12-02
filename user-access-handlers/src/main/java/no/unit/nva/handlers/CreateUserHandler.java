@@ -10,7 +10,6 @@ import static nva.commons.core.attempt.Try.attempt;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import java.net.URI;
-import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -46,19 +45,12 @@ import nva.commons.core.attempt.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@SuppressWarnings("PMD.CouplingBetweenObjects")
 public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUserRequest, UserDto> {
 
   private static final String BAD_GATEWAY_ERROR_MESSAGE =
       "Something went wrong, contact application administrator!";
   private static final String PERSON_NOT_FETCHED_MESSAGE =
       "Could not fetch the person from the person registry";
-
-  /**
-   * An administrator may create a customer and its first user right after, so every request reads
-   * the customer list.
-   */
-  static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ZERO;
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CreateUserHandler.class);
   private final UserEntriesCreatorForPerson userCreator;
@@ -69,11 +61,10 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
 
   @JacocoGenerated
   public CreateUserHandler() {
-    var customerService = defaultCustomerService();
     this(
         IdentityService.defaultIdentityService(),
-        customerService,
-        CristinPersonRegistry.defaultPersonRegistry(customerService, CUSTOMER_LIST_MAX_AGE),
+        defaultCustomerService(),
+        CristinPersonRegistry.defaultPersonRegistryWithFreshCustomerList(),
         new Environment());
   }
 

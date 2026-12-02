@@ -1,5 +1,6 @@
 package no.unit.nva.useraccessservice.usercreation;
 
+import static java.util.Collections.emptyList;
 import static java.util.Objects.nonNull;
 import static nva.commons.core.attempt.Try.attempt;
 
@@ -8,7 +9,6 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
@@ -21,13 +21,13 @@ import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.usercreation.person.Person;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
+import nva.commons.core.SingletonCollector;
 import nva.commons.core.paths.UriWrapper;
 
 public class UserEntriesCreatorForPerson {
   public static final RoleDto ROLE_FOR_PEOPLE_WITH_ACTIVE_AFFILIATION =
       RoleDto.newBuilder().withRoleName(RoleName.CREATOR).build();
   private static final String AT = "@";
-  private static final String NO_ENTRY_MESSAGE = "No single entry in the index for ";
   private final IdentityService identityService;
 
   public UserEntriesCreatorForPerson(IdentityService identityService) {
@@ -64,6 +64,9 @@ public class UserEntriesCreatorForPerson {
   }
 
   private List<UserDto> createOrFetchUserEntriesForPerson(UserCreationContext context) {
+    if (context.getCustomers().isEmpty()) {
+      return emptyList();
+    }
     var existingEntries = existingEntriesByCustomer(context.getPerson());
     return context.getCustomers().stream()
         .map(customer -> createNewUserObject(customer, context))
@@ -71,20 +74,11 @@ public class UserEntriesCreatorForPerson {
         .collect(Collectors.toList());
   }
 
-  /**
-   * The person's entries from one index query, by the customer's Cristin id. A customer with more
-   * than one entry gets none here, as when the entries were looked up one customer at a time.
-   */
-  private Map<URI, UserDto> existingEntriesByCustomer(Person person) {
+  /** The person's entries from one index query, by the customer's Cristin id. */
+  private Map<URI, List<UserDto>> existingEntriesByCustomer(Person person) {
     return identityService.getUsersByCristinId(person.getId()).stream()
         .filter(entry -> nonNull(entry.getInstitutionCristinId()))
-        .collect(Collectors.groupingBy(UserDto::getInstitutionCristinId))
-        .entrySet()
-        .stream()
-        .filter(entriesAtCustomer -> entriesAtCustomer.getValue().size() == 1)
-        .collect(
-            Collectors.toMap(
-                Map.Entry::getKey, entriesAtCustomer -> entriesAtCustomer.getValue().getFirst()));
+        .collect(Collectors.groupingBy(UserDto::getInstitutionCristinId));
   }
 
   private UserDto createNewUserObject(CustomerDto customer, UserCreationContext context) {
@@ -120,7 +114,7 @@ public class UserEntriesCreatorForPerson {
   }
 
   private UserDto getExistingUserOrCreateNew(
-      UserDto user, UserCreationContext context, Map<URI, UserDto> existingEntries) {
+      UserDto user, UserCreationContext context, Map<URI, List<UserDto>> existingEntries) {
     return attempt(() -> updateExistingEntry(user, context.getPerson(), existingEntries))
         .or(() -> fetchLegacyUserWithFeideIdentifier(user, context))
         .or(() -> addUser(user, context.getPerson()))
@@ -143,16 +137,19 @@ public class UserEntriesCreatorForPerson {
             .withInstitutionCristinId(userWithUpdatedInformation.getInstitutionCristinId())
             .withAffiliation(affiliation)
             .build();
-    identityService.updateUser(updatedUser);
-
-    return updatedUser;
+    return identityService.updateUser(updatedUser);
   }
 
+  /**
+   * Only a customer with exactly one entry has one to update; otherwise this fails and the caller
+   * falls through, as when each customer was looked up on its own.
+   */
   private UserDto updateExistingEntry(
-      UserDto user, Person person, Map<URI, UserDto> existingEntries) throws NotFoundException {
+      UserDto user, Person person, Map<URI, List<UserDto>> existingEntries)
+      throws NotFoundException {
     var existingUser =
-        Optional.ofNullable(existingEntries.get(user.getInstitutionCristinId()))
-            .orElseThrow(() -> new NotFoundException(NO_ENTRY_MESSAGE + user.getUsername()));
+        existingEntries.getOrDefault(user.getInstitutionCristinId(), emptyList()).stream()
+            .collect(SingletonCollector.collect());
     return updateUserAffiliation(existingUser, person);
   }
 

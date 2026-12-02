@@ -55,16 +55,6 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
       "Could not fetch the person from the person registry";
 
   /**
-   * The person registry reports only affiliations at customers, so this also answers a person
-   * without active affiliations.
-   */
-  private static final String NO_ACTIVE_AFFILIATION_AT_A_CUSTOMER =
-      "Person %s has no active affiliations with an Institution that is an NVA customer";
-
-  private static final String NO_ACTIVE_AFFILIATION_AT_THE_CUSTOMER =
-      "Person %s has no active affiliation at customer %s";
-
-  /**
    * An administrator may create a customer and its first user right after, so every request reads
    * the customer list.
    */
@@ -155,7 +145,8 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
         fetchCustomersWithActiveAffiliations(person.getAffiliations());
     if (customersWithActiveAffiliations.isEmpty()) {
       throw new ConflictException(
-          String.format(NO_ACTIVE_AFFILIATION_AT_A_CUSTOMER, person.getIdentifier()));
+          "Person %s has no active affiliations with an Institution that is an NVA customer"
+              .formatted(person.getIdentifier()));
     }
 
     var customersFilteredByInput =
@@ -170,8 +161,8 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
               .collect(Collectors.joining(", ")),
           input.customerId());
       throw new ConflictException(
-          String.format(
-              NO_ACTIVE_AFFILIATION_AT_THE_CUSTOMER, person.getIdentifier(), input.customerId()));
+          "Person %s has no active affiliation at customer %s"
+              .formatted(person.getIdentifier(), input.customerId()));
     }
 
     var customers =

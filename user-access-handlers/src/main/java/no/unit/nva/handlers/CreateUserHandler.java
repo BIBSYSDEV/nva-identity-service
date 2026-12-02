@@ -113,19 +113,22 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
   @Override
   protected UserDto processInput(CreateUserRequest input, RequestInfo requestInfo, Context context)
       throws ApiGatewayException {
-
-    var existingUser = fetchExistingUser(input);
+    var person =
+        fetchCristinPersonFromIdentifierOrNin(input)
+            .orElseThrow(() -> new ConflictException(personIsNotRegisteredError(input)));
+    var existingUser = fetchUserAtCustomer(person, input.customerId());
     if (existingUser.isPresent()) {
       this.statusCode = HTTP_OK;
       return existingUser.get();
     } else {
       this.statusCode = HTTP_CREATED;
-      return persistNewUser(input);
+      return persistNewUser(person, input);
     }
   }
 
-  private UserDto persistNewUser(CreateUserRequest input) throws ApiGatewayException {
-    return attempt(() -> createNewUser(input))
+  private UserDto persistNewUser(Person person, CreateUserRequest input)
+      throws ApiGatewayException {
+    return attempt(() -> createNewUser(person, input))
         .map(userDto -> addRolesAndViewingScope(userDto, input))
         .map(identityService::updateUser)
         .orElseThrow(CreateUserHandler::castToCorrectRuntimeException);
@@ -142,13 +145,11 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
     }
   }
 
-  private UserDto createNewUser(CreateUserRequest input)
-      throws ConflictException, BadGatewayException {
+  private UserDto createNewUser(Person person, CreateUserRequest input) throws ConflictException {
     LOGGER.info(
         "Attempting to create new user '{}' at customer '{}'",
         input.cristinIdentifier(),
         input.customerId());
-    var person = fetchCristinPersonFromIdentifierOrNin(input).orElseThrow();
 
     var customersWithActiveAffiliations =
         fetchCustomersWithActiveAffiliations(person.getAffiliations());
@@ -207,16 +208,6 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
     return Stream.of(input.roles(), newUser.getRoles())
         .flatMap(Collection::stream)
         .collect(Collectors.toSet());
-  }
-
-  private Optional<UserDto> fetchExistingUser(CreateUserRequest input)
-      throws ConflictException, BadGatewayException {
-    var cristinPerson = fetchCristinPersonFromIdentifierOrNin(input);
-    if (cristinPerson.isPresent()) {
-      return fetchUserAtCustomer(cristinPerson.get(), input.customerId());
-    } else {
-      throw new ConflictException(personIsNotRegisteredError(input));
-    }
   }
 
   private Optional<Person> fetchCristinPersonFromIdentifierOrNin(CreateUserRequest input)

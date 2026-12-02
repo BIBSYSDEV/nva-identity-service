@@ -2,8 +2,10 @@ package no.unit.nva.handlers;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleNameButNot;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
@@ -330,6 +332,21 @@ class CreateUserHandlerTest extends HandlerTest {
       MockedPersonData person, URI customerId, ViewingScope viewingScope) {
     return new CreateUserRequest(
         person.nin(), person.cristinIdentifier(), customerId, randomRoles(), viewingScope);
+  }
+
+  @Test
+  void shouldAskCristinForThePersonOnceWhenCreatingANewUser() throws IOException {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person, customer.getId(), ViewingScope.defaultViewingScope(customer.getCristinId()));
+
+    var response =
+        sendRequest(createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION), UserDto.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
+    verify(1, getRequestedFor(urlPathEqualTo("/persons/" + person.cristinIdentifier())));
   }
 
   @Test

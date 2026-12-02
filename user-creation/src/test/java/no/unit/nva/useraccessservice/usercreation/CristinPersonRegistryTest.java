@@ -54,6 +54,7 @@ import no.unit.nva.useraccessservice.usercreation.person.PersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.HttpHeaders;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceException;
+import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceMissingRequiredFieldsException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceRedirectException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUnavailableException;
 import nva.commons.apigateway.exceptions.ConflictException;
@@ -283,6 +284,30 @@ class CristinPersonRegistryTest {
     Assertions.assertThat(logRecorder.asString())
         .contains("Got unexpected response body from Cristin", MASKED_NUMBER)
         .doesNotContain(personNin);
+  }
+
+  @Test
+  void shouldNameTheMissingFieldsWithoutThePersonsNames() {
+    var firstName = randomString();
+    stubFor(
+        get(urlPathMatching("/persons/resolve"))
+            .willReturn(
+                aResponse()
+                    .withStatus(HttpURLConnection.HTTP_OK)
+                    .withBody(
+                        """
+                        {"cristin_person_id": "12345", "first_name": "%s", "surname": ""}
+                        """
+                            .formatted(firstName))));
+
+    var exception =
+        assertThrows(
+            IdentityServiceMissingRequiredFieldsException.class,
+            () -> personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(randomNin())));
+
+    Assertions.assertThat(exception.getMessage())
+        .contains("Cristin person 12345 is missing required fields: surname")
+        .doesNotContain(firstName);
   }
 
   /**

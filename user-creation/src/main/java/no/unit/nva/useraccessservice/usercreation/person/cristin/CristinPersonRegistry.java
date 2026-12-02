@@ -6,7 +6,6 @@ import static java.net.HttpURLConnection.HTTP_FORBIDDEN;
 import static java.net.HttpURLConnection.HTTP_INTERNAL_ERROR;
 import static java.net.HttpURLConnection.HTTP_NOT_FOUND;
 import static java.net.HttpURLConnection.HTTP_UNAUTHORIZED;
-import static java.util.Objects.requireNonNullElse;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_NAME;
@@ -27,7 +26,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -374,15 +375,11 @@ public final class CristinPersonRegistry implements PersonRegistry {
           "Cristin person {} has no active affiliation at a customer", cristinPerson.getId());
     }
 
-    if (isBlank(cristinPerson.getId())
-        || isBlank(cristinPerson.getFirstname())
-        || isBlank(cristinPerson.getSurname())) {
+    var missingFields = missingRequiredFields(cristinPerson);
+    if (!missingFields.isEmpty()) {
       throw new IdentityServiceMissingRequiredFieldsException(
-          String.format(
-              "Cristin person is missing required fields: id=%s, firstname=%s, surname=%s",
-              requireNonNullElse(cristinPerson.getId(), "null"),
-              requireNonNullElse(cristinPerson.getFirstname(), "null"),
-              requireNonNullElse(cristinPerson.getSurname(), "null")));
+          "Cristin person %s is missing required fields: %s"
+              .formatted(cristinPerson.getId(), String.join(", ", missingFields)));
     }
 
     return new Person(
@@ -391,6 +388,21 @@ public final class CristinPersonRegistry implements PersonRegistry {
         cristinPerson.getFirstname(),
         cristinPerson.getSurname(),
         personAffiliations);
+  }
+
+  /** Names the missing fields only, since the others hold the person's names. */
+  private static List<String> missingRequiredFields(CristinPerson cristinPerson) {
+    var missingFields = new ArrayList<String>();
+    if (isBlank(cristinPerson.getId())) {
+      missingFields.add("id");
+    }
+    if (isBlank(cristinPerson.getFirstname())) {
+      missingFields.add("firstname");
+    }
+    if (isBlank(cristinPerson.getSurname())) {
+      missingFields.add("surname");
+    }
+    return missingFields;
   }
 
   private URI generateCristinIdForOrganization(String identifier) {

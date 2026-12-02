@@ -2,6 +2,7 @@ package no.unit.nva.handlers.data;
 
 import static nva.commons.apigateway.AccessRight.MANAGE_ALL_PROJECTS;
 import static nva.commons.apigateway.AccessRight.MANAGE_CHANNEL_CLAIMS;
+import static nva.commons.apigateway.AccessRight.MANAGE_CLINICAL_TRIALS_ALL;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.apigateway.AccessRight.MANAGE_DEGREE;
 import static nva.commons.apigateway.AccessRight.MANAGE_DEGREE_EMBARGO;
@@ -140,6 +141,14 @@ public class DefaultRoleSourceTest {
   }
 
   @Test
+  void clinicalTrialAdminsShouldHaveCorrectAccessRights() {
+    var clinicalTrialAdminRole = getRoleByName(RoleName.CLINICAL_TRIAL_ADMIN);
+
+    assertThat(
+        clinicalTrialAdminRole.getAccessRights(), containsInAnyOrder(MANAGE_CLINICAL_TRIALS_ALL));
+  }
+
+  @Test
   void shouldReturnExpectedNumberOfRoles() {
     var expectedNumberOfRoles =
         List.of(
@@ -153,7 +162,8 @@ public class DefaultRoleSourceTest {
                 RoleName.INTERNAL_IMPORTER,
                 RoleName.INSTITUTION_ADMIN,
                 RoleName.APPLICATION_ADMIN,
-                RoleName.EDITOR)
+                RoleName.EDITOR,
+                RoleName.CLINICAL_TRIAL_ADMIN)
             .size();
 
     assertThat(roleSource.roles(), hasSize(expectedNumberOfRoles));

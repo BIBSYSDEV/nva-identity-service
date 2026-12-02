@@ -1,5 +1,9 @@
 package no.unit.nva.handlers;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleNameButNot;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
@@ -7,6 +11,7 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.API_DOMAIN;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_NAME;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_VALUE;
+import static no.unit.nva.useraccessservice.userceation.testing.cristin.RandomNin.randomNin;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_CREDENTIALS_SECRET_NAME;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_PASSWORD_SECRET_KEY;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_USERNAME_SECRET_KEY;
@@ -72,10 +77,13 @@ import nva.commons.core.Environment;
 import nva.commons.core.SingletonCollector;
 import nva.commons.core.attempt.Try;
 import nva.commons.core.paths.UriWrapper;
+import nva.commons.logutils.LogRecorder;
 import nva.commons.secrets.SecretsReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.zalando.problem.Problem;
@@ -84,7 +92,10 @@ import org.zalando.problem.Problem;
 class CreateUserHandlerTest extends HandlerTest {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CreateUserHandlerTest.class);
+  private static final HttpHeaders DEFAULT_REQUEST_HEADERS =
+      new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
   private final FakeSecretsManagerClient secretsManagerClient = new FakeSecretsManagerClient();
+  private URI cristinBaseUri;
   private CreateUserHandler handler;
   private Context context;
   private ByteArrayOutputStream outputStream;
@@ -108,31 +119,31 @@ class CreateUserHandlerTest extends HandlerTest {
     secretsManagerClient.putSecret(
         CRISTIN_CREDENTIALS_SECRET_NAME, CRISTIN_PASSWORD_SECRET_KEY, cristinPassword);
 
-    var wiremockUri = URI.create(wireMockRuntimeInfo.getHttpsBaseUrl());
+    cristinBaseUri = URI.create(wireMockRuntimeInfo.getHttpsBaseUrl());
 
-    var defaultRequestHeaders =
-        new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
     var mockPersonRegistry =
         new MockPersonRegistry(
-            cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
+            cristinUsername, cristinPassword, cristinBaseUri, DEFAULT_REQUEST_HEADERS);
 
     this.scenarios =
         new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
 
-    var httpClient = WiremockHttpClient.create();
-    personRegistry =
-        CristinPersonRegistry.customPersonRegistry(
-            httpClient,
-            wiremockUri,
-            ServiceConstants.API_DOMAIN,
-            defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient),
-            customerService);
+    personRegistry = registryWith(customerService);
 
     handler =
         new CreateUserHandler(identityService, customerService, personRegistry, new Environment());
     context = new FakeContext();
     outputStream = new ByteArrayOutputStream();
+  }
+
+  private PersonRegistry registryWith(CustomerService customerServiceForTheRegistry) {
+    return CristinPersonRegistry.customPersonRegistry(
+        WiremockHttpClient.create(),
+        cristinBaseUri,
+        ServiceConstants.API_DOMAIN,
+        DEFAULT_REQUEST_HEADERS,
+        new SecretsReader(secretsManagerClient),
+        customerServiceForTheRegistry);
   }
 
   private DynamoDBCustomerService initializeCustomerService() {
@@ -718,6 +729,61 @@ class CreateUserHandlerTest extends HandlerTest {
 
     var message = response.getBodyObject(Problem.class).getDetail();
     assertThat(message, is(equalTo("Something went wrong, contact application administrator!")));
+  }
+
+  @Test
+  void shouldLogTheCauseWhenTheCustomerListCannotBeRead() throws IOException {
+    var logRecorder = LogRecorder.forRoot(CreateUserHandlerTest.class);
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    var failingCustomerService = mock(CustomerService.class);
+    when(failingCustomerService.getCustomers())
+        .thenThrow(new IllegalStateException("The customer table cannot be read"));
+    handler =
+        new CreateUserHandler(
+            identityService,
+            customerService,
+            registryWith(failingCustomerService),
+            new Environment());
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRolesWithoutCristinId(
+            person, customer.getId(), ViewingScope.defaultViewingScope(customer.getCristinId()));
+
+    var response =
+        sendRequest(createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_GATEWAY)));
+    assertThat(logRecorder.asString(), containsString("The customer table cannot be read"));
+  }
+
+  /**
+   * The registry masks the number in what it throws. A body that is not a person reaches the log
+   * through the parser's exception, so the number is the whole body in one case.
+   */
+  @ParameterizedTest
+  @CsvSource({"200, Not a person: %s", "200, %s", "500, Cristin failed for %s"})
+  void shouldNotLogTheNationalIdentityNumberWhenThePersonCannotBeFetched(
+      int status, String bodyFormat) throws IOException {
+    var logRecorder = LogRecorder.forRoot(CreateUserHandlerTest.class);
+    var nin = randomNin();
+    stubFor(
+        get(urlPathEqualTo("/persons/resolve"))
+            .willReturn(aResponse().withStatus(status).withBody(bodyFormat.formatted(nin))));
+    var customer = randomCustomer();
+    var requestBody =
+        new CreateUserRequest(
+            nin,
+            null,
+            customer.getId(),
+            randomRoles(),
+            ViewingScope.defaultViewingScope(customer.getCristinId()));
+
+    var response =
+        sendRequest(createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_GATEWAY)));
+    assertThat(logRecorder.asString(), containsString("Could not fetch the person"));
+    assertThat(logRecorder.asString(), not(containsString(nin)));
   }
 
   @Test

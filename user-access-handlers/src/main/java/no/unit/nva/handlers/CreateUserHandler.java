@@ -51,6 +51,8 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
 
   private static final String BAD_GATEWAY_ERROR_MESSAGE =
       "Something went wrong, contact application administrator!";
+  private static final String PERSON_NOT_FETCHED_MESSAGE =
+      "Could not fetch the person from the person registry";
 
   /**
    * The person registry reports only affiliations at customers, so this also answers a person
@@ -225,6 +227,7 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
           .orElseGet(
               () -> personRegistry.fetchPersonByNin(fromString(input.nationalIdentityNumber())));
     } catch (Exception e) {
+      LOGGER.error(PERSON_NOT_FETCHED_MESSAGE, e);
       throw new BadGatewayException(BAD_GATEWAY_ERROR_MESSAGE);
     }
   }

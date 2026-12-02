@@ -204,6 +204,25 @@ public final class CristinPersonRegistry implements PersonRegistry {
         defaultRequestHeaders,
         secretsReader,
         customerService,
+        CUSTOMER_LIST_MAX_AGE);
+  }
+
+  public static PersonRegistry customPersonRegistry(
+      HttpClient httpClient,
+      URI cristinBaseUri,
+      String apiDomain,
+      HttpHeaders defaultRequestHeaders,
+      SecretsReader secretsReader,
+      CustomerService customerService,
+      Duration customerListMaxAge) {
+    return customPersonRegistry(
+        httpClient,
+        cristinBaseUri,
+        apiDomain,
+        defaultRequestHeaders,
+        secretsReader,
+        customerService,
+        customerListMaxAge,
         DEFAULT_REQUEST_TIMEOUT);
   }
 
@@ -214,6 +233,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
       HttpHeaders defaultRequestHeaders,
       SecretsReader secretsReader,
       CustomerService customerService,
+      Duration customerListMaxAge,
       Duration requestTimeout) {
     return personRegistry(
         httpClient,
@@ -221,7 +241,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         apiDomain,
         defaultRequestHeaders,
         secretsReader,
-        new CustomerOrganizations(customerService, Clock.systemUTC(), CUSTOMER_LIST_MAX_AGE),
+        new CustomerOrganizations(customerService, Clock.systemUTC(), customerListMaxAge),
         requestTimeout);
   }
 

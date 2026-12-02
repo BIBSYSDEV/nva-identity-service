@@ -207,6 +207,7 @@ class InboundFederationOnTheLinkTest extends InboundFederationHandlerTestBase {
         defaultRequestHeaders,
         new SecretsReader(secretsManagerClient),
         customerService,
+        CristinPersonRegistry.CUSTOMER_LIST_MAX_AGE,
         requestTimeout);
   }
 }

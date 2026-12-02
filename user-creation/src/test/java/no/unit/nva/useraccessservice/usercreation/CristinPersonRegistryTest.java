@@ -203,6 +203,7 @@ class CristinPersonRegistryTest {
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
         new SecretsReader(secretsManagerClient),
         customerService,
+        CristinPersonRegistry.CUSTOMER_LIST_MAX_AGE,
         SHORT_REQUEST_TIMEOUT);
   }
 

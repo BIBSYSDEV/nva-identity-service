@@ -283,6 +283,11 @@ public final class CristinPersonRegistry implements PersonRegistry {
     }
   }
 
+  @Override
+  public void primeCustomerList() {
+    customerOrganizations.current();
+  }
+
   /** A person that another login created in the meantime answers 409 and is fetched instead. */
   private Optional<CristinPerson> createOrFetchPerson(
       CristinPerson person, NationalIdentityNumber nin) {

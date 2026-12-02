@@ -580,6 +580,30 @@ class CristinPersonRegistryTest {
    * Priming sends its request through a client of its own, which does not trust WireMock's
    * certificate, so Cristin is served over plain HTTP here.
    */
+  @Test
+  void shouldMatchTheFirstLookupAgainstTheCustomerListReadWhilePriming(
+      WireMockRuntimeInfo wireMockRuntimeInfo) {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var countingCustomerService = spy(customerService);
+    var registry =
+        CristinPersonRegistry.customPersonRegistry(
+            WiremockHttpClient.create(),
+            URI.create(wireMockRuntimeInfo.getHttpsBaseUrl()),
+            ServiceConstants.API_DOMAIN,
+            new HttpHeaders()
+                .withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE),
+            new SecretsReader(secretsManagerClient),
+            countingCustomerService);
+
+    registry.primeCustomerList();
+    var fetchedPerson = registry.fetchPersonByNin(NationalIdentityNumber.fromString(person.nin()));
+
+    Assertions.assertThat(fetchedPerson)
+        .get()
+        .satisfies(found -> Assertions.assertThat(found.getAffiliations()).isNotEmpty());
+    verify(countingCustomerService, times(1)).getCustomers();
+  }
+
   private PersonRegistry registryOverPlainHttp(WireMockRuntimeInfo wireMockRuntimeInfo) {
     return CristinPersonRegistry.customPersonRegistry(
         WiremockHttpClient.create(),

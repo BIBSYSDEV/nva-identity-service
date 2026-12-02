@@ -60,7 +60,7 @@ final class ClientPriming {
     runTimed("person registry", personRegistry::prime, outcomes);
     runTimed("link table", () -> identityService.fetchLink(UNUSED_USERNAME), outcomes);
     runTimed("customer table", this::lookUpUnusedCustomer, outcomes);
-    runTimed("customer list", customerService::getCustomers, outcomes);
+    runTimed("customer list", personRegistry::primeCustomerList, outcomes);
     runTimed("user table", () -> identityService.getUsersByCristinId(UNUSED_CRISTIN_ID), outcomes);
     LOGGER.info(PRIMING_SUMMARY_MESSAGE, initializationType, outcomes);
   }

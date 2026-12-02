@@ -265,6 +265,25 @@ class CristinPersonRegistryTest {
         .doesNotContain(personNin);
   }
 
+  @Test
+  void shouldNotRevealTheNumberWhenCristinAnswersWithABodyThatIsNotAPerson() {
+    var logRecorder = LogRecorder.forRoot(CristinPersonRegistryTest.class);
+    var personNin = randomNin();
+    stubFor(
+        get(urlPathMatching("/persons/resolve"))
+            .willReturn(aResponse().withStatus(HttpURLConnection.HTTP_OK).withBody(personNin)));
+
+    var exception =
+        assertThrows(
+            IdentityServiceException.class,
+            () -> personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(personNin)));
+
+    Assertions.assertThat(exception).hasNoCause();
+    Assertions.assertThat(logRecorder.asString())
+        .contains("Got unexpected response body from Cristin", MASKED_NUMBER)
+        .doesNotContain(personNin);
+  }
+
   /**
    * NP-51008: an affiliation at a discontinued institution, which Cristin redirects to its
    * successor, must not count at the successor's customer. Nothing asks Cristin about institutions

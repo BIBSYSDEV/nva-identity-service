@@ -230,10 +230,16 @@ public final class CristinPersonRegistry implements PersonRegistry {
         .orElseThrow(CristinPersonRegistry::logAndThrowException);
   }
 
+  /**
+   * The parser's message can quote a value from the body, such as a national identity number, so
+   * only a masked copy of it is logged, and the parser's exception is not passed on as the cause.
+   */
   private static <T> IdentityServiceException logAndThrowException(Failure<T> failure) {
-    LOGGER.error("Got unexpected response body from Cristin", failure.getException());
+    LOGGER.error(
+        "Got unexpected response body from Cristin: {}",
+        maskNumbers(String.valueOf(failure.getException().getMessage())));
     return new IdentityServiceUpstreamBodyParsingException(
-        "Failed to parse response from Cristin", failure.getException());
+        "Failed to parse response from Cristin", null);
   }
 
   @JacocoGenerated

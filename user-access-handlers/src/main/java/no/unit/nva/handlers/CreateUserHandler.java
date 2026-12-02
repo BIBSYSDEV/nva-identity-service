@@ -68,7 +68,7 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
    * An administrator may create a customer and its first user right after, so every request reads
    * the customer list.
    */
-  private static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ZERO;
+  static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ZERO;
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CreateUserHandler.class);
   private final UserEntriesCreatorForPerson userCreator;

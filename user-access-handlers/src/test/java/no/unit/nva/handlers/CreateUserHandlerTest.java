@@ -145,7 +145,8 @@ class CreateUserHandlerTest extends HandlerTest {
         ServiceConstants.API_DOMAIN,
         DEFAULT_REQUEST_HEADERS,
         new SecretsReader(secretsManagerClient),
-        customerServiceForTheRegistry);
+        customerServiceForTheRegistry,
+        CreateUserHandler.CUSTOMER_LIST_MAX_AGE);
   }
 
   private DynamoDBCustomerService initializeCustomerService() {
@@ -344,6 +345,37 @@ class CreateUserHandlerTest extends HandlerTest {
 
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
     verify(1, getRequestedFor(urlPathEqualTo("/persons/" + person.cristinIdentifier())));
+  }
+
+  /** An administrator may create a customer and then its first user, with no wait in between. */
+  @Test
+  void shouldCreateTheFirstUserOfACustomerCreatedAfterTheCustomerListWasRead() throws Exception {
+    var earlierPerson = scenarios.personWithExactlyOneActiveEmployment();
+    var earlierCustomer = fetchSomeCustomerForThePerson(earlierPerson);
+    var earlierRequestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            earlierPerson,
+            earlierCustomer.getId(),
+            ViewingScope.defaultViewingScope(earlierCustomer.getCristinId()));
+    var earlierResponse =
+        sendRequest(
+            createRequest(earlierRequestBody, earlierCustomer, MANAGE_OWN_AFFILIATION),
+            UserDto.class);
+    var person = scenarios.personWithExactlyOneActiveEmploymentInNonCustomer();
+    var institution =
+        scenarios.getCristinUriForInstitutionAffiliations(person.nin(), true).iterator().next();
+    var newCustomer =
+        customerService.createCustomer(CustomerDto.builder().withCristinId(institution).build());
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person, newCustomer.getId(), ViewingScope.defaultViewingScope(institution));
+
+    outputStream = new ByteArrayOutputStream();
+    var response =
+        sendRequest(createRequest(requestBody, newCustomer, MANAGE_OWN_AFFILIATION), UserDto.class);
+
+    assertThat(earlierResponse.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
   }
 
   @Test

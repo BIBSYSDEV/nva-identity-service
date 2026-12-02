@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
-import no.unit.nva.useraccessservice.dao.RoleDb;
 import no.unit.nva.useraccessservice.dao.UserDao;
 import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
@@ -161,17 +160,8 @@ public class UserService extends DatabaseSubService {
     return databaseEntryWithSyncedRoles.toUserDto();
   }
 
-  private UserDao syncRoleDetails(UserDao updateObject) {
-    return userWithSyncedRoles(updateObject);
-  }
-
-  private UserDao userWithSyncedRoles(UserDao currentUser) {
-    List<RoleDb> roles = currentRoles(currentUser);
-    return currentUser.copy().withRoles(roles).build();
-  }
-
-  private List<RoleDb> currentRoles(UserDao currentUser) {
-    return roleService.fetchRoleDbs(currentUser.getRolesNonNull());
+  private UserDao syncRoleDetails(UserDao user) {
+    return user.copy().withRoles(roleService.fetchRoleDbs(user.getRolesNonNull())).build();
   }
 
   private void checkUserDoesNotAlreadyExist(UserDto user) throws ConflictException {

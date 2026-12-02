@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import no.unit.nva.database.IdentityService.Constants;
 import no.unit.nva.events.models.ScanDatabaseRequestV2;
 import no.unit.nva.testutils.RandomDataGenerator;
@@ -66,6 +67,7 @@ import org.junit.jupiter.api.function.Executable;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.BatchGetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ComparisonOperator;
@@ -84,8 +86,6 @@ class IdentityServiceTest extends LocalIdentityService {
 
   private static final URI SOME_INSTITUTION = randomCristinOrgId();
   private static final URI SOME_OTHER_INSTITUTION = randomCristinOrgId();
-  private static final List<RoleName> THREE_ROLES =
-      List.of(RoleName.DOI_CURATOR, RoleName.SUPPORT_CURATOR, RoleName.PUBLISHING_CURATOR);
   private IdentityService identityService;
   private DynamoDbTable<RoleDb> rolesTable;
   private DynamoDbTable<UserDao> usersTable;
@@ -199,12 +199,14 @@ class IdentityServiceTest extends LocalIdentityService {
           ConflictException,
           NotFoundException,
           InvalidInputException {
-    var userDto = createSampleUser(username, institution, roleName);
-    var roles = userDto.getRoles();
-    addRolesIfTheyDoNotExist(roles);
-    identityService.addUser(userDto);
+    return addUserAndItsRolesToDb(createSampleUser(username, institution, roleName));
+  }
 
-    return identityService.getUser(userDto);
+  private UserDto addUserAndItsRolesToDb(UserDto user)
+      throws InvalidInputException, ConflictException, NotFoundException {
+    addRolesIfTheyDoNotExist(user.getRoles());
+    identityService.addUser(user);
+    return identityService.getUser(user);
   }
 
   private void addRolesIfTheyDoNotExist(Collection<RoleDto> roles)
@@ -334,21 +336,11 @@ class IdentityServiceTest extends LocalIdentityService {
         createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, RoleName.DOI_CURATOR);
     UserDto expectedUser = cloneAndAddNewRoleAndViewingScope(existingUser);
 
-    identityService.updateUser(expectedUser);
+    var returnedUser = identityService.updateUser(expectedUser);
     UserDto actualUser = identityService.getUser(expectedUser);
     assertThat(actualUser, is(equalTo(expectedUser)));
     assertThat(actualUser, is(not(sameInstance(expectedUser))));
-  }
-
-  @Test
-  void shouldReturnTheUpdatedUserAsAReadReturnsIt() throws Exception {
-    var existingUser =
-        createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, RoleName.DOI_CURATOR);
-    var update = cloneAndAddNewRoleAndViewingScope(existingUser);
-
-    var returnedUser = identityService.updateUser(update);
-
-    assertThat(returnedUser, is(equalTo(identityService.getUser(update))));
+    assertThat(returnedUser, is(equalTo(actualUser)));
   }
 
   @Test
@@ -362,24 +354,22 @@ class IdentityServiceTest extends LocalIdentityService {
   }
 
   @Test
-  void shouldNotReadTheUserBackAfterUpdatingIt() throws Exception {
+  void shouldReadAnEntryWithoutRolesOnceWhenUpdatingIt() throws Exception {
     var existingUser = createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, null);
     var countingClient = spy(localDynamo);
-    var countingService = new IdentityServiceImpl(countingClient);
 
-    countingService.updateUser(existingUser.copy().withGivenName(randomString()).build());
+    renameThrough(countingClient, existingUser);
 
     verify(countingClient, times(1)).getItem(any(GetItemRequest.class));
+    verify(countingClient, never()).batchGetItemPaginator(any(BatchGetItemRequest.class));
   }
 
   @Test
   void shouldReadTheRolesOfAnEntryInOneRequest() throws Exception {
-    var existingUser = userWithRolesAddedToDb(THREE_ROLES);
+    var existingUser = userWithThreeRolesAddedToDb();
     var countingClient = spy(localDynamo);
-    var countingService = new IdentityServiceImpl(countingClient);
 
-    var updatedUser =
-        countingService.updateUser(existingUser.copy().withGivenName(randomString()).build());
+    var updatedUser = renameThrough(countingClient, existingUser);
 
     verify(countingClient, times(1)).getItem(any(GetItemRequest.class));
     verify(countingClient, times(1)).batchGetItemPaginator(any(BatchGetItemRequest.class));
@@ -389,7 +379,7 @@ class IdentityServiceTest extends LocalIdentityService {
 
   @Test
   void shouldNotWriteAnUnchangedEntryWithSeveralRoles() throws Exception {
-    var existingUser = userWithRolesAddedToDb(THREE_ROLES);
+    var existingUser = userWithThreeRolesAddedToDb();
     var countingClient = spy(localDynamo);
 
     new IdentityServiceImpl(countingClient).updateUser(existingUser);
@@ -397,25 +387,19 @@ class IdentityServiceTest extends LocalIdentityService {
     verify(countingClient, never()).putItem(any(PutItemRequest.class));
   }
 
-  @Test
-  void shouldNotAskForRolesWhenTheEntryHasNone() throws Exception {
-    var existingUser = createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, null);
-    var countingClient = spy(localDynamo);
-
-    new IdentityServiceImpl(countingClient)
-        .updateUser(existingUser.copy().withGivenName(randomString()).build());
-
-    verify(countingClient, never()).batchGetItemPaginator(any(BatchGetItemRequest.class));
+  private static UserDto renameThrough(DynamoDbClient client, UserDto user)
+      throws NotFoundException {
+    return new IdentityServiceImpl(client)
+        .updateUser(user.copy().withGivenName(randomString()).build());
   }
 
-  private UserDto userWithRolesAddedToDb(List<RoleName> roleNames) throws Exception {
+  private UserDto userWithThreeRolesAddedToDb() throws Exception {
     var roles =
-        roleNames.stream().map(roleName -> createRole(roleName, AccessRight.MANAGE_DOI)).toList();
-    addRolesIfTheyDoNotExist(roles);
-    var user =
-        createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null).copy().withRoles(roles).build();
-    identityService.addUser(user);
-    return identityService.getUser(user);
+        Stream.of(RoleName.DOI_CURATOR, RoleName.SUPPORT_CURATOR, RoleName.PUBLISHING_CURATOR)
+            .map(roleName -> createRole(roleName, AccessRight.MANAGE_DOI))
+            .toList();
+    return addUserAndItsRolesToDb(
+        createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null).copy().withRoles(roles).build());
   }
 
   private UserDto cloneAndAddNewRoleAndViewingScope(UserDto existingUser)

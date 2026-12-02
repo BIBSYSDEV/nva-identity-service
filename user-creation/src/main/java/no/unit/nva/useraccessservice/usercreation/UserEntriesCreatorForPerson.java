@@ -1,11 +1,14 @@
 package no.unit.nva.useraccessservice.usercreation;
 
+import static java.util.Objects.nonNull;
 import static nva.commons.core.attempt.Try.attempt;
 
 import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
@@ -24,6 +27,7 @@ public class UserEntriesCreatorForPerson {
   public static final RoleDto ROLE_FOR_PEOPLE_WITH_ACTIVE_AFFILIATION =
       RoleDto.newBuilder().withRoleName(RoleName.CREATOR).build();
   private static final String AT = "@";
+  private static final String NO_ENTRY_MESSAGE = "No single entry in the index for ";
   private final IdentityService identityService;
 
   public UserEntriesCreatorForPerson(IdentityService identityService) {
@@ -60,10 +64,27 @@ public class UserEntriesCreatorForPerson {
   }
 
   private List<UserDto> createOrFetchUserEntriesForPerson(UserCreationContext context) {
+    var existingEntries = existingEntriesByCustomer(context.getPerson());
     return context.getCustomers().stream()
         .map(customer -> createNewUserObject(customer, context))
-        .map(user -> getExistingUserOrCreateNew(user, context))
+        .map(user -> getExistingUserOrCreateNew(user, context, existingEntries))
         .collect(Collectors.toList());
+  }
+
+  /**
+   * The person's entries from one index query, by the customer's Cristin id. A customer with more
+   * than one entry gets none here, as when the entries were looked up one customer at a time.
+   */
+  private Map<URI, UserDto> existingEntriesByCustomer(Person person) {
+    return identityService.getUsersByCristinId(person.getId()).stream()
+        .filter(entry -> nonNull(entry.getInstitutionCristinId()))
+        .collect(Collectors.groupingBy(UserDto::getInstitutionCristinId))
+        .entrySet()
+        .stream()
+        .filter(entriesAtCustomer -> entriesAtCustomer.getValue().size() == 1)
+        .collect(
+            Collectors.toMap(
+                Map.Entry::getKey, entriesAtCustomer -> entriesAtCustomer.getValue().getFirst()));
   }
 
   private UserDto createNewUserObject(CustomerDto customer, UserCreationContext context) {
@@ -98,8 +119,9 @@ public class UserEntriesCreatorForPerson {
     return personIdentifier + AT + customerIdentifier;
   }
 
-  private UserDto getExistingUserOrCreateNew(UserDto user, UserCreationContext context) {
-    return attempt(() -> fetchUserBasedOnCristinIdentifiers(user, context.getPerson()))
+  private UserDto getExistingUserOrCreateNew(
+      UserDto user, UserCreationContext context, Map<URI, UserDto> existingEntries) {
+    return attempt(() -> updateExistingEntry(user, context.getPerson(), existingEntries))
         .or(() -> fetchLegacyUserWithFeideIdentifier(user, context))
         .or(() -> addUser(user, context.getPerson()))
         .orElseThrow();
@@ -126,11 +148,11 @@ public class UserEntriesCreatorForPerson {
     return updatedUser;
   }
 
-  private UserDto fetchUserBasedOnCristinIdentifiers(UserDto user, Person person)
-      throws NotFoundException {
+  private UserDto updateExistingEntry(
+      UserDto user, Person person, Map<URI, UserDto> existingEntries) throws NotFoundException {
     var existingUser =
-        identityService.getUserByPersonCristinIdAndCustomerCristinId(
-            user.getCristinId(), user.getInstitutionCristinId());
+        Optional.ofNullable(existingEntries.get(user.getInstitutionCristinId()))
+            .orElseThrow(() -> new NotFoundException(NO_ENTRY_MESSAGE + user.getUsername()));
     return updateUserAffiliation(existingUser, person);
   }
 

@@ -495,6 +495,7 @@ class CristinPersonRegistryTest {
       WireMockRuntimeInfo wireMockRuntimeInfo) {
     stubCristinRespondingAfter(PRIMING_RESPONSE_DELAY);
     var registry = registryOverPlainHttp(wireMockRuntimeInfo);
+    var logRecorder = LogRecorder.forRoot(CristinPersonRegistryTest.class);
 
     var start = Instant.now();
     var exception = assertThrows(IdentityServiceUnavailableException.class, registry::prime);
@@ -502,6 +503,7 @@ class CristinPersonRegistryTest {
 
     Assertions.assertThat(exception).hasCauseInstanceOf(HttpTimeoutException.class);
     Assertions.assertThat(elapsed).isLessThan(PRIMING_GIVE_UP_LIMIT);
+    Assertions.assertThat(logRecorder.asString()).doesNotContain("timed out after");
   }
 
   /**

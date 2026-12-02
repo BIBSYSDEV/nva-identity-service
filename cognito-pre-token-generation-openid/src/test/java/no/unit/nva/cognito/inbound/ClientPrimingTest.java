@@ -17,6 +17,8 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
 
   private static final String PROVISIONED_CONCURRENCY = "provisioned-concurrency";
   private static final String STEP_FAILED = "failed, continuing without it";
+  private static final String PRIMING_SUMMARY = "Priming during ";
+  private static final String FAILED_AFTER = "failed after";
   private static final String[] TIMED_STEPS = {
     "person registry=", "link table=", "customer table=", "user table="
   };
@@ -30,9 +32,9 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
 
     verify(registry).prime();
     assertThat(logRecorder.asString())
-        .contains("Primed the clients during " + initializationType)
+        .contains(PRIMING_SUMMARY + initializationType)
         .contains(TIMED_STEPS)
-        .doesNotContain(STEP_FAILED);
+        .doesNotContain(STEP_FAILED, FAILED_AFTER);
   }
 
   @ParameterizedTest
@@ -44,7 +46,7 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
     primingWith(registry).primeFor(initializationType);
 
     verifyNoInteractions(registry);
-    assertThat(logRecorder.asString()).doesNotContain("Primed");
+    assertThat(logRecorder.asString()).doesNotContain(PRIMING_SUMMARY);
   }
 
   @Test
@@ -57,6 +59,7 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
 
     assertThat(logRecorder.asString())
         .contains("Priming the person registry " + STEP_FAILED)
+        .contains("person registry=" + FAILED_AFTER)
         .contains("user table=");
   }
 

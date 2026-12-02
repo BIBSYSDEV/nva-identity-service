@@ -3,6 +3,7 @@ package no.unit.nva.cognito.inbound;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import no.unit.nva.customer.service.CustomerService;
@@ -27,7 +28,7 @@ final class ClientPriming {
   private static final Logger LOGGER = LoggerFactory.getLogger(ClientPriming.class);
   private static final String PROVISIONED_CONCURRENCY = "provisioned-concurrency";
   private static final String SNAP_START = "snap-start";
-  private static final String PRIMED_MESSAGE = "Primed the clients during {} init, in ms: {}";
+  private static final String PRIMING_SUMMARY_MESSAGE = "Priming during {} init: {}";
   private static final String STEP_FAILED_MESSAGE = "Priming the {} failed, continuing without it";
   private static final String UNUSED_USERNAME = "client-priming";
   private static final URI UNUSED_CRISTIN_ID = URI.create("https://example.org/client-priming");
@@ -53,12 +54,12 @@ final class ClientPriming {
     if (!isInitializedAheadOfCalls(initializationType)) {
       return;
     }
-    var durations = new LinkedHashMap<String, Long>();
-    runTimed("person registry", personRegistry::prime, durations);
-    runTimed("link table", () -> identityService.fetchLink(UNUSED_USERNAME), durations);
-    runTimed("customer table", this::lookUpUnusedCustomer, durations);
-    runTimed("user table", () -> identityService.getUsersByCristinId(UNUSED_CRISTIN_ID), durations);
-    LOGGER.info(PRIMED_MESSAGE, initializationType, durations);
+    var outcomes = new LinkedHashMap<String, String>();
+    runTimed("person registry", personRegistry::prime, outcomes);
+    runTimed("link table", () -> identityService.fetchLink(UNUSED_USERNAME), outcomes);
+    runTimed("customer table", this::lookUpUnusedCustomer, outcomes);
+    runTimed("user table", () -> identityService.getUsersByCristinId(UNUSED_CRISTIN_ID), outcomes);
+    LOGGER.info(PRIMING_SUMMARY_MESSAGE, initializationType, outcomes);
   }
 
   private static boolean isInitializedAheadOfCalls(String initializationType) {
@@ -66,14 +67,19 @@ final class ClientPriming {
         || SNAP_START.equals(initializationType);
   }
 
-  private void runTimed(String step, Runnable action, Map<String, Long> durations) {
+  private void runTimed(String step, Runnable action, Map<String, String> outcomes) {
     var start = clock.instant();
     try {
       action.run();
+      outcomes.put(step, "%d ms".formatted(millisecondsSince(start)));
     } catch (RuntimeException e) {
+      outcomes.put(step, "failed after %d ms".formatted(millisecondsSince(start)));
       LOGGER.warn(STEP_FAILED_MESSAGE, step, e);
     }
-    durations.put(step, Duration.between(start, clock.instant()).toMillis());
+  }
+
+  private long millisecondsSince(Instant start) {
+    return Duration.between(start, clock.instant()).toMillis();
   }
 
   private void lookUpUnusedCustomer() {

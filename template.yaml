@@ -156,8 +156,11 @@ Globals:
         BOT_FILTER_BYPASS_HEADER_VALUE: !Ref CristinBotFilterBypassHeaderValue
         LOG_LEVEL: "info"
         LOG4J_CONFIGURATION_FILE: classpath:nva-log4j2.xml
-        # Lambda's default before Java 25, which drops it under provisioned concurrency and SnapStart.
-        JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+        # The tiering flags are Lambda's default before Java 25, which drops them under provisioned
+        # concurrency and SnapStart. The flush timeout caps how long the OpenTelemetry agent waits to
+        # send a call's spans, well inside Cognito's 5 seconds; it is a system property because the
+        # layer's wrapper overwrites OTEL_INSTRUMENTATION_AWS_LAMBDA_FLUSH_TIMEOUT.
+        JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Dotel.instrumentation.aws-lambda.flush-timeout=1000"
         # Redacted in OpenTelemetry span URLs: national_id carries the national identity number to
         # Cristin. The list replaces the agent's defaults, so it repeats them.
         OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: "national_id,AWSAccessKeyId,Signature,sig,X-Goog-Signature,X-Amz-Signature,X-Amz-Credential,X-Amz-Security-Token"

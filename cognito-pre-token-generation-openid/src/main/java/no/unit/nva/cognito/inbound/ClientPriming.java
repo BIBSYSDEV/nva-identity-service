@@ -14,12 +14,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Warms up the clients a login uses while the Lambda initializes before any login arrives, with
- * provisioned concurrency or SnapStart, so that the first login on an instance does not pay for
- * loading and compiling their code. It calls the root of the Cristin API, and looks up a link, a
- * customer and users by made-up keys that match nothing, so it reads no one's data and writes
- * nothing. An instance initialized on demand skips it, since a login is already waiting for that
- * init. A step that fails is logged and skipped, so priming never fails the init.
+ * Runs the client code a login uses once during init, so that the first login on an instance does
+ * not pay for loading and compiling it.
+ *
+ * <ul>
+ *   <li>Only with provisioned concurrency or SnapStart, not when a login waits for the init.
+ *   <li>No person's data: lookups use made-up keys that match nothing, and nothing is written.
+ *   <li>Never fails the init: a step that fails is logged and skipped.
+ * </ul>
  */
 final class ClientPriming {
 

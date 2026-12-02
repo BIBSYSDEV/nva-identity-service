@@ -19,4 +19,10 @@ public interface PersonRegistry {
    * pay for loading and compiling it. Keeps no connection open afterwards.
    */
   void prime();
+
+  /**
+   * Reads the customer list that affiliations are matched against, so that its code has run once
+   * before the first lookup. The list is read again once it is older than its max age.
+   */
+  void primeCustomerList();
 }

@@ -31,6 +31,7 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
     primingWith(registry).primeFor(initializationType);
 
     verify(registry).prime();
+    verify(registry).primeCustomerList();
     assertThat(logRecorder.asString())
         .contains(PRIMING_SUMMARY + initializationType)
         .contains(TIMED_STEPS)
@@ -57,6 +58,7 @@ class ClientPrimingTest extends InboundFederationHandlerTestBase {
     assertThatCode(() -> primingWith(registry).primeFor(PROVISIONED_CONCURRENCY))
         .doesNotThrowAnyException();
 
+    verify(registry).primeCustomerList();
     assertThat(logRecorder.asString())
         .contains("Priming the person registry " + STEP_FAILED)
         .contains("person registry=" + FAILED_AFTER)

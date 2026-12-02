@@ -234,12 +234,9 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   /**
-   * Sends the request a lookup builds to the root of the API through a client of its own, closed
-   * afterwards so that no connection is kept. The JVM keeps what this loaded and compiled, so the
-   * first lookup through the real client runs warm. The root answers 401 to wrong credentials and
-   * otherwise redirects to the documentation, so the logged status also tells whether the
-   * credentials work. A failed call is not logged here, unlike a lookup's: it affects no login, so
-   * the caller logs it once.
+   * Calls the root of the API on a client of its own, closed afterwards so that no connection is
+   * kept. The root answers 401 to wrong credentials, so the logged status tells whether they work.
+   * A failure is left to the caller to log.
    */
   @Override
   public void prime() {
@@ -247,9 +244,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
       var request = createGetRequest(cristinBaseUri, PRIMING_TIMEOUT);
       var response =
           attempt(() -> primingClient.send(request, BodyHandlers.ofString(StandardCharsets.UTF_8)))
-              .orElseThrow(failure ->
-                  IdentityServiceUnavailableException.withDetails(
-                      cristinBaseUri.toString(), failure.getException()));
+              .orElseThrow();
       LOGGER.info(PRIMED_MESSAGE, response.statusCode());
     }
   }

@@ -498,7 +498,7 @@ class CristinPersonRegistryTest {
     var logRecorder = LogRecorder.forRoot(CristinPersonRegistryTest.class);
 
     var start = Instant.now();
-    var exception = assertThrows(IdentityServiceUnavailableException.class, registry::prime);
+    var exception = assertThrows(RuntimeException.class, registry::prime);
     var elapsed = Duration.between(start, Instant.now());
 
     Assertions.assertThat(exception).hasCauseInstanceOf(HttpTimeoutException.class);

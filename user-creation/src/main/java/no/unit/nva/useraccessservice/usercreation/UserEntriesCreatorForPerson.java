@@ -1,11 +1,14 @@
 package no.unit.nva.useraccessservice.usercreation;
 
+import static java.util.Collections.emptyList;
+import static java.util.Objects.nonNull;
 import static nva.commons.core.attempt.Try.attempt;
 
 import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
@@ -18,6 +21,7 @@ import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.usercreation.person.Person;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
+import nva.commons.core.SingletonCollector;
 import nva.commons.core.paths.UriWrapper;
 
 public class UserEntriesCreatorForPerson {
@@ -60,10 +64,21 @@ public class UserEntriesCreatorForPerson {
   }
 
   private List<UserDto> createOrFetchUserEntriesForPerson(UserCreationContext context) {
+    if (context.getCustomers().isEmpty()) {
+      return emptyList();
+    }
+    var existingEntries = existingEntriesByCustomer(context.getPerson());
     return context.getCustomers().stream()
         .map(customer -> createNewUserObject(customer, context))
-        .map(user -> getExistingUserOrCreateNew(user, context))
+        .map(user -> getExistingUserOrCreateNew(user, context, existingEntries))
         .collect(Collectors.toList());
+  }
+
+  /** The person's entries from one index query, by the customer's Cristin id. */
+  private Map<URI, List<UserDto>> existingEntriesByCustomer(Person person) {
+    return identityService.getUsersByCristinId(person.getId()).stream()
+        .filter(entry -> nonNull(entry.getInstitutionCristinId()))
+        .collect(Collectors.groupingBy(UserDto::getInstitutionCristinId));
   }
 
   private UserDto createNewUserObject(CustomerDto customer, UserCreationContext context) {
@@ -98,8 +113,9 @@ public class UserEntriesCreatorForPerson {
     return personIdentifier + AT + customerIdentifier;
   }
 
-  private UserDto getExistingUserOrCreateNew(UserDto user, UserCreationContext context) {
-    return attempt(() -> fetchUserBasedOnCristinIdentifiers(user, context.getPerson()))
+  private UserDto getExistingUserOrCreateNew(
+      UserDto user, UserCreationContext context, Map<URI, List<UserDto>> existingEntries) {
+    return attempt(() -> updateExistingEntry(user, context.getPerson(), existingEntries))
         .or(() -> fetchLegacyUserWithFeideIdentifier(user, context))
         .or(() -> addUser(user, context.getPerson()))
         .orElseThrow();
@@ -121,16 +137,19 @@ public class UserEntriesCreatorForPerson {
             .withInstitutionCristinId(userWithUpdatedInformation.getInstitutionCristinId())
             .withAffiliation(affiliation)
             .build();
-    identityService.updateUser(updatedUser);
-
-    return updatedUser;
+    return identityService.updateUser(updatedUser);
   }
 
-  private UserDto fetchUserBasedOnCristinIdentifiers(UserDto user, Person person)
+  /**
+   * Only a customer with exactly one entry has one to update; otherwise this fails and the caller
+   * falls through, as when each customer was looked up on its own.
+   */
+  private UserDto updateExistingEntry(
+      UserDto user, Person person, Map<URI, List<UserDto>> existingEntries)
       throws NotFoundException {
     var existingUser =
-        identityService.getUserByPersonCristinIdAndCustomerCristinId(
-            user.getCristinId(), user.getInstitutionCristinId());
+        existingEntries.getOrDefault(user.getInstitutionCristinId(), emptyList()).stream()
+            .collect(SingletonCollector.collect());
     return updateUserAffiliation(existingUser, person);
   }
 

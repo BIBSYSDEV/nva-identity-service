@@ -20,6 +20,11 @@ import static org.hamcrest.collection.IsIterableContainingInOrder.contains;
 import static org.hamcrest.collection.IsIterableWithSize.iterableWithSize;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -175,6 +180,31 @@ class UserEntriesCreatorForPersonTest {
     var stored = identityService.fetchUserConsistently(username).orElseThrow();
     assertThat(stored.getCristinId(), is(equalTo(person.orElseThrow().getId())));
     assertThat(stored.getInstitutionCristinId(), is(equalTo(customer.getCristinId())));
+  }
+
+  @Test
+  void shouldFindAllOfThePersonsEntriesWithOneIndexQuery() throws ConflictException {
+    var personNin = scenarios.personWithTwoActiveEmploymentsInDifferentInstitutions().nin();
+    var person =
+        personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(personNin)).orElseThrow();
+    var customers = fetchCustomersWithActiveAffiliations(person.getAffiliations());
+    var firstLogin = userCreator.createUsers(new UserCreationContext(person, customers));
+    var countingIdentityService = spy(identityService);
+
+    var secondLogin =
+        new UserEntriesCreatorForPerson(countingIdentityService)
+            .createUsers(new UserCreationContext(person, customers));
+
+    assertThat(customers, hasSize(2));
+    assertThat(usernames(secondLogin), is(equalTo(usernames(firstLogin))));
+    verify(countingIdentityService, times(1)).getUsersByCristinId(person.getId());
+    verify(countingIdentityService, never())
+        .getUserByPersonCristinIdAndCustomerCristinId(any(), any());
+    verify(countingIdentityService, never()).addUser(any());
+  }
+
+  private static Set<String> usernames(List<UserDto> users) {
+    return users.stream().map(UserDto::getUsername).collect(Collectors.toSet());
   }
 
   private Set<CustomerDto> fetchCustomersWithActiveAffiliations(List<Affiliation> affiliations) {

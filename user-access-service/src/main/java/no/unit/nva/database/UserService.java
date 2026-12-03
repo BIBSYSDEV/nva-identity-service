@@ -10,11 +10,9 @@ import static nva.commons.core.attempt.Try.attempt;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
-import no.unit.nva.useraccessservice.dao.RoleDb;
 import no.unit.nva.useraccessservice.dao.UserDao;
 import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
@@ -162,21 +160,8 @@ public class UserService extends DatabaseSubService {
     return databaseEntryWithSyncedRoles.toUserDto();
   }
 
-  private UserDao syncRoleDetails(UserDao updateObject) {
-    return userWithSyncedRoles(updateObject);
-  }
-
-  private UserDao userWithSyncedRoles(UserDao currentUser) {
-    List<RoleDb> roles = currentRoles(currentUser);
-    return currentUser.copy().withRoles(roles).build();
-  }
-
-  // TODO: use batch query for minimizing the cost.
-  private List<RoleDb> currentRoles(UserDao currentUser) {
-    return currentUser.getRolesNonNull().stream()
-        .map(roleService::fetchRoleDb)
-        .filter(Objects::nonNull)
-        .collect(Collectors.toList());
+  private UserDao syncRoleDetails(UserDao user) {
+    return user.copy().withRoles(roleService.fetchRoleDbs(user.getRolesNonNull())).build();
   }
 
   private void checkUserDoesNotAlreadyExist(UserDto user) throws ConflictException {
@@ -193,15 +178,17 @@ public class UserService extends DatabaseSubService {
    * Update an existing user.
    *
    * @param updateObject the updated user information.
+   * @return the user as stored now: what was written, or the existing user when nothing changed.
    * @throws NotFoundException when there is no user with the same username in the database.
    */
-  public void updateUser(UserDto updateObject) throws NotFoundException {
-
-    UserDto existingUser = getExistingUserOrSendNotFoundError(updateObject);
-    UserDao updatedObjectWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(updateObject));
+  public UserDto updateUser(UserDto updateObject) throws NotFoundException {
+    var existingUser = getExistingUserOrSendNotFoundError(updateObject);
+    var updatedObjectWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(updateObject));
     if (userHasChanged(existingUser, updatedObjectWithSyncedRoles)) {
       updateTable(updatedObjectWithSyncedRoles);
+      return updatedObjectWithSyncedRoles.toUserDto();
     }
+    return existingUser;
   }
 
   private UserDto getExistingUserOrSendNotFoundError(UserDto queryObject) throws NotFoundException {

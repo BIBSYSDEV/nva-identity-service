@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.customer.service.impl.DynamoDBCustomerService;
 import no.unit.nva.customer.testing.LocalCustomerServiceDatabase;
 import no.unit.nva.database.IdentityService;
@@ -105,13 +106,7 @@ abstract class InboundFederationHandlerTestBase {
         new MockPersonRegistry(
             cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
     scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
-    personRegistry =
-        CristinPersonRegistry.customPersonRegistry(
-            WiremockHttpClient.create(),
-            wiremockUri,
-            ServiceConstants.API_DOMAIN,
-            defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+    personRegistry = registryWith(customerService);
 
     context = mock(Context.class);
     logRecorder = LogRecorder.forRoot(InboundFederationHandlerTestBase.class);
@@ -132,6 +127,17 @@ abstract class InboundFederationHandlerTestBase {
   void closeDatabases() {
     customerServiceDatabase.deleteDatabase();
     identityServiceDb.closeDB();
+  }
+
+  /** The registry as the handler has it, matching affiliations to these customers. */
+  PersonRegistry registryWith(CustomerService customers) {
+    return CristinPersonRegistry.customPersonRegistry(
+        WiremockHttpClient.create(),
+        wiremockUri,
+        ServiceConstants.API_DOMAIN,
+        defaultRequestHeaders,
+        new SecretsReader(secretsManagerClient),
+        customers);
   }
 
   InboundFederationHandler handlerWith(PersonRegistry registry, Clock handlerClock) {

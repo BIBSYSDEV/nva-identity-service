@@ -31,6 +31,7 @@ dependencies {
     testImplementation(nvaCatalog.junit.jupiter.api)
     testImplementation(nvaCatalog.junit.jupiter.params)
     testImplementation(nvaCatalog.mockito.core)
+    testImplementation(nvaCatalog.wiremock.core)
     testImplementation(nvaCatalog.wiremock.junit5)
     testImplementation(nvaCatalog.zalando)
     testImplementation(nvaLibs.json)

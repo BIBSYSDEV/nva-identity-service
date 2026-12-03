@@ -6,9 +6,9 @@ import static java.net.HttpURLConnection.HTTP_FORBIDDEN;
 import static java.net.HttpURLConnection.HTTP_INTERNAL_ERROR;
 import static java.net.HttpURLConnection.HTTP_NOT_FOUND;
 import static java.net.HttpURLConnection.HTTP_UNAUTHORIZED;
-import static java.util.Objects.requireNonNullElse;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
+import static no.unit.nva.customer.Constants.defaultCustomerService;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_NAME;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_VALUE;
 import static nva.commons.core.StringUtils.isBlank;
@@ -24,12 +24,17 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.commons.json.JsonUtils;
+import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.useraccessservice.constants.ServiceConstants;
 import no.unit.nva.useraccessservice.usercreation.person.Affiliation;
 import no.unit.nva.useraccessservice.usercreation.person.IdentityServiceErrorCodes;
@@ -45,7 +50,6 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.Iden
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamBodyParsingException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUpstreamInternalServerErrorException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinAffiliation;
-import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinInstitution;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinPerson;
 import nva.commons.core.JacocoGenerated;
 import nva.commons.core.attempt.Failure;
@@ -89,6 +93,18 @@ public final class CristinPersonRegistry implements PersonRegistry {
   private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(4);
 
   /**
+   * How old the customer list may get in a login, where each call counts. A new or removed customer
+   * is seen within this time.
+   */
+  public static final Duration CUSTOMER_LIST_MAX_AGE = Duration.ofMinutes(15);
+
+  /**
+   * How old the customer list may get in user creation: not at all, since an administrator may
+   * create a customer and then its first user straight away.
+   */
+  public static final Duration FRESH_CUSTOMER_LIST_MAX_AGE = Duration.ZERO;
+
+  /**
    * Time limit for the priming call, connecting included. Priming normally runs before any login,
    * but a runtime restarted after a timeout initializes again inside the next login.
    */
@@ -109,6 +125,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
   private final String apiDomain;
   private final HttpHeaders defaultRequestHeaders;
   private final CristinCredentialsHolder credentials;
+  private final CustomerOrganizations customerOrganizations;
   private final Duration requestTimeout;
 
   private CristinPersonRegistry(
@@ -117,17 +134,31 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       CristinCredentialsHolder credentials,
+      CustomerOrganizations customerOrganizations,
       Duration requestTimeout) {
     this.httpClient = httpClient;
     this.cristinBaseUri = cristinBaseUri;
     this.apiDomain = apiDomain;
     this.defaultRequestHeaders = defaultRequestHeaders;
     this.credentials = credentials;
+    this.customerOrganizations = customerOrganizations;
     this.requestTimeout = requestTimeout;
   }
 
+  /** Reads the customer list again once it is {@link #CUSTOMER_LIST_MAX_AGE} old, for logins. */
   @JacocoGenerated
   public static PersonRegistry defaultPersonRegistry() {
+    return defaultPersonRegistry(CUSTOMER_LIST_MAX_AGE);
+  }
+
+  /** Reads the customer list for every lookup, so that a customer created a moment ago is found. */
+  @JacocoGenerated
+  public static PersonRegistry defaultPersonRegistryWithFreshCustomerList() {
+    return defaultPersonRegistry(FRESH_CUSTOMER_LIST_MAX_AGE);
+  }
+
+  @JacocoGenerated
+  private static PersonRegistry defaultPersonRegistry(Duration customerListMaxAge) {
     var defaultRequestHeaders =
         new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
     return personRegistry(
@@ -136,6 +167,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         ServiceConstants.API_DOMAIN,
         defaultRequestHeaders,
         new SecretsReader(),
+        new CustomerOrganizations(defaultCustomerService(), Clock.systemUTC(), customerListMaxAge),
         DEFAULT_REQUEST_TIMEOUT);
   }
 
@@ -160,10 +192,17 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       SecretsReader secretsReader,
+      CustomerOrganizations customerOrganizations,
       Duration requestTimeout) {
     var credentials = CristinCredentialsHolder.readAheadFrom(secretsReader);
     return new CristinPersonRegistry(
-        httpClient, cristinBaseUri, apiDomain, defaultRequestHeaders, credentials, requestTimeout);
+        httpClient,
+        cristinBaseUri,
+        apiDomain,
+        defaultRequestHeaders,
+        credentials,
+        customerOrganizations,
+        requestTimeout);
   }
 
   public static PersonRegistry customPersonRegistry(
@@ -171,13 +210,34 @@ public final class CristinPersonRegistry implements PersonRegistry {
       URI cristinBaseUri,
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
-      SecretsReader secretsReader) {
+      SecretsReader secretsReader,
+      CustomerService customerService) {
     return customPersonRegistry(
         httpClient,
         cristinBaseUri,
         apiDomain,
         defaultRequestHeaders,
         secretsReader,
+        customerService,
+        CUSTOMER_LIST_MAX_AGE);
+  }
+
+  public static PersonRegistry customPersonRegistry(
+      HttpClient httpClient,
+      URI cristinBaseUri,
+      String apiDomain,
+      HttpHeaders defaultRequestHeaders,
+      SecretsReader secretsReader,
+      CustomerService customerService,
+      Duration customerListMaxAge) {
+    return customPersonRegistry(
+        httpClient,
+        cristinBaseUri,
+        apiDomain,
+        defaultRequestHeaders,
+        secretsReader,
+        customerService,
+        customerListMaxAge,
         DEFAULT_REQUEST_TIMEOUT);
   }
 
@@ -187,6 +247,8 @@ public final class CristinPersonRegistry implements PersonRegistry {
       String apiDomain,
       HttpHeaders defaultRequestHeaders,
       SecretsReader secretsReader,
+      CustomerService customerService,
+      Duration customerListMaxAge,
       Duration requestTimeout) {
     return personRegistry(
         httpClient,
@@ -194,6 +256,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
         apiDomain,
         defaultRequestHeaders,
         secretsReader,
+        new CustomerOrganizations(customerService, Clock.systemUTC(), customerListMaxAge),
         requestTimeout);
   }
 
@@ -202,10 +265,16 @@ public final class CristinPersonRegistry implements PersonRegistry {
         .orElseThrow(CristinPersonRegistry::logAndThrowException);
   }
 
+  /**
+   * The parser's message can quote a value from the body, such as a national identity number, so
+   * only a masked copy of it is logged, and the parser's exception is not passed on as the cause.
+   */
   private static <T> IdentityServiceException logAndThrowException(Failure<T> failure) {
-    LOGGER.error("Got unexpected response body from Cristin", failure.getException());
+    LOGGER.error(
+        "Got unexpected response body from Cristin: {}",
+        maskNumbers(String.valueOf(failure.getException().getMessage())));
     return new IdentityServiceUpstreamBodyParsingException(
-        "Failed to parse response from Cristin", failure.getException());
+        "Failed to parse response from Cristin", null);
   }
 
   @JacocoGenerated
@@ -249,6 +318,11 @@ public final class CristinPersonRegistry implements PersonRegistry {
     }
   }
 
+  @Override
+  public void primeCustomerList() {
+    customerOrganizations.current();
+  }
+
   /** A person that another login created in the meantime answers 409 and is fetched instead. */
   private Optional<CristinPerson> createOrFetchPerson(
       CristinPerson person, NationalIdentityNumber nin) {
@@ -263,16 +337,6 @@ public final class CristinPersonRegistry implements PersonRegistry {
   private Optional<CristinPerson> createPerson(CristinPerson person) {
     var request = createPostRequest(creatNewPersonQueryUri(), generatePersonPayload(person));
     return Optional.ofNullable(executeRequest(request, CristinPerson.class));
-  }
-
-  private Optional<CristinInstitution> fetchInstitutionFromCristin(URI institutionUri) {
-    var request = createGetRequest(institutionUri);
-    try {
-      return Optional.of(executeRequest(request, CristinInstitution.class));
-    } catch (IdentityServiceRedirectException e) {
-      LOGGER.warn("Institution URL {} was redirected, skipping affiliation.", institutionUri);
-      return Optional.empty();
-    }
   }
 
   private HttpRequest createGetRequest(URI uri) {
@@ -307,33 +371,29 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   private Person asPerson(CristinPerson cristinPerson) {
-
+    var customers = customerOrganizations.current();
     var personAffiliations =
         cristinPerson.getAffiliations().stream()
             .filter(CristinAffiliation::isActive)
-            .map(this::collectAffiliation)
+            .map(affiliation -> collectAffiliation(customers, affiliation))
             .flatMap(Optional::stream)
             .collect(
-                Collectors.groupingBy(
-                    GenericPair::getLeft, mapping(GenericPair::getRight, toList())))
+                Collectors.groupingBy(Map.Entry::getKey, mapping(Map.Entry::getValue, toList())))
             .entrySet()
             .stream()
             .map(a -> new Affiliation(a.getKey(), a.getValue()))
             .toList();
 
     if (personAffiliations.isEmpty()) {
-      LOGGER.warn("Cristin person {} has no active affiliations", cristinPerson.getId());
+      LOGGER.info(
+          "Cristin person {} has no active affiliation at a customer", cristinPerson.getId());
     }
 
-    if (isBlank(cristinPerson.getId())
-        || isBlank(cristinPerson.getFirstname())
-        || isBlank(cristinPerson.getSurname())) {
+    var missingFields = missingRequiredFields(cristinPerson);
+    if (!missingFields.isEmpty()) {
       throw new IdentityServiceMissingRequiredFieldsException(
-          String.format(
-              "Cristin person is missing required fields: id=%s, firstname=%s, surname=%s",
-              requireNonNullElse(cristinPerson.getId(), "null"),
-              requireNonNullElse(cristinPerson.getFirstname(), "null"),
-              requireNonNullElse(cristinPerson.getSurname(), "null")));
+          "Cristin person %s is missing required fields: %s"
+              .formatted(cristinPerson.getId(), String.join(", ", missingFields)));
     }
 
     return new Person(
@@ -342,6 +402,21 @@ public final class CristinPersonRegistry implements PersonRegistry {
         cristinPerson.getFirstname(),
         cristinPerson.getSurname(),
         personAffiliations);
+  }
+
+  /** Names the missing fields only, since the others hold the person's names. */
+  private static List<String> missingRequiredFields(CristinPerson cristinPerson) {
+    var missingFields = new ArrayList<String>();
+    if (isBlank(cristinPerson.getId())) {
+      missingFields.add("id");
+    }
+    if (isBlank(cristinPerson.getFirstname())) {
+      missingFields.add("firstname");
+    }
+    if (isBlank(cristinPerson.getSurname())) {
+      missingFields.add("surname");
+    }
+    return missingFields;
   }
 
   private URI generateCristinIdForOrganization(String identifier) {
@@ -356,15 +431,19 @@ public final class CristinPersonRegistry implements PersonRegistry {
         .getUri();
   }
 
-  private Optional<GenericPair<URI>> collectAffiliation(CristinAffiliation cristinAffiliation) {
-    var institutionUri = URI.create(cristinAffiliation.getInstitution().getUrl());
-    return fetchInstitutionFromCristin(institutionUri)
-        .map(cristinInstitution -> {
-          var institutionId = cristinInstitution.getCorrespondingUnit().getId();
-          return new GenericPair<>(
-              generateCristinIdForOrganization(institutionId),
-              generateCristinIdForOrganization(cristinAffiliation.getUnit().getId()));
-        });
+  /**
+   * Only an affiliation at a customer counts, under the customer's own organization id. Matching on
+   * the institution number, with no call to Cristin, also keeps an affiliation at a discontinued
+   * institution from counting at the institution Cristin redirects it to (NP-51008).
+   */
+  private Optional<Map.Entry<URI, URI>> collectAffiliation(
+      CustomerOrganizations.Snapshot customers, CristinAffiliation cristinAffiliation) {
+    return customers
+        .forInstitution(cristinAffiliation.getInstitution().getId())
+        .map(organizationId ->
+            Map.entry(
+                organizationId,
+                generateCristinIdForOrganization(cristinAffiliation.getUnit().getId())));
   }
 
   private Optional<CristinPerson> fetchPersonByNinFromCristin(NationalIdentityNumber nin) {
@@ -532,24 +611,5 @@ public final class CristinPersonRegistry implements PersonRegistry {
    */
   private static String maskSensitiveData(URI uri) {
     return maskNumbers(uri.toString().replaceAll(NATIONAL_ID_PARAMETER, MASKED_PARAMETER));
-  }
-
-  private static class GenericPair<T> {
-
-    private final T left;
-    private final T right;
-
-    GenericPair(T left, T right) {
-      this.left = left;
-      this.right = right;
-    }
-
-    T getLeft() {
-      return left;
-    }
-
-    T getRight() {
-      return right;
-    }
   }
 }

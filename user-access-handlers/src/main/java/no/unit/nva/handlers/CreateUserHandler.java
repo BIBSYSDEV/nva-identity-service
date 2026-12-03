@@ -2,7 +2,6 @@ package no.unit.nva.handlers;
 
 import static java.net.HttpURLConnection.HTTP_CREATED;
 import static java.net.HttpURLConnection.HTTP_OK;
-import static java.util.Objects.isNull;
 import static no.unit.nva.customer.Constants.defaultCustomerService;
 import static no.unit.nva.handlers.RestrictedRoles.ROLES_REQUIRING_MANAGE_CUSTOMERS;
 import static no.unit.nva.useraccessservice.usercreation.person.NationalIdentityNumber.fromString;
@@ -46,11 +45,13 @@ import nva.commons.core.attempt.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@SuppressWarnings("PMD.CouplingBetweenObjects")
 public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUserRequest, UserDto> {
 
   private static final String BAD_GATEWAY_ERROR_MESSAGE =
       "Something went wrong, contact application administrator!";
+  private static final String PERSON_NOT_FETCHED_MESSAGE =
+      "Could not fetch the person from the person registry";
+
   private static final Logger LOGGER = LoggerFactory.getLogger(CreateUserHandler.class);
   private final UserEntriesCreatorForPerson userCreator;
   private final IdentityService identityService;
@@ -63,7 +64,7 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
     this(
         IdentityService.defaultIdentityService(),
         defaultCustomerService(),
-        CristinPersonRegistry.defaultPersonRegistry(),
+        CristinPersonRegistry.defaultPersonRegistryWithFreshCustomerList(),
         new Environment());
   }
 
@@ -93,19 +94,22 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
   @Override
   protected UserDto processInput(CreateUserRequest input, RequestInfo requestInfo, Context context)
       throws ApiGatewayException {
-
-    var existingUser = fetchExistingUser(input);
+    var person =
+        fetchCristinPersonFromIdentifierOrNin(input)
+            .orElseThrow(() -> new ConflictException(personIsNotRegisteredError(input)));
+    var existingUser = fetchUserAtCustomer(person, input.customerId());
     if (existingUser.isPresent()) {
       this.statusCode = HTTP_OK;
       return existingUser.get();
     } else {
       this.statusCode = HTTP_CREATED;
-      return persistNewUser(input);
+      return persistNewUser(person, input);
     }
   }
 
-  private UserDto persistNewUser(CreateUserRequest input) throws ApiGatewayException {
-    return attempt(() -> createNewUser(input))
+  private UserDto persistNewUser(Person person, CreateUserRequest input)
+      throws ApiGatewayException {
+    return attempt(() -> createNewUser(person, input))
         .map(userDto -> addRolesAndViewingScope(userDto, input))
         .map(identityService::updateUser)
         .orElseThrow(CreateUserHandler::castToCorrectRuntimeException);
@@ -122,29 +126,34 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
     }
   }
 
-  private UserDto createNewUser(CreateUserRequest input)
-      throws ConflictException, BadGatewayException {
+  private UserDto createNewUser(Person person, CreateUserRequest input) throws ConflictException {
     LOGGER.info(
         "Attempting to create new user '{}' at customer '{}'",
         input.cristinIdentifier(),
         input.customerId());
-    var person = fetchCristinPersonFromIdentifierOrNin(input).orElseThrow();
 
     var customersWithActiveAffiliations =
         fetchCustomersWithActiveAffiliations(person.getAffiliations());
-    explainWhyUserCannotBeCreated(person, customersWithActiveAffiliations);
+    if (customersWithActiveAffiliations.isEmpty()) {
+      throw new ConflictException(
+          "Person %s has no active affiliations with an Institution that is an NVA customer"
+              .formatted(person.getIdentifier()));
+    }
 
     var customersFilteredByInput =
         customersWithActiveAffiliations.stream().filter(customerByIdOrCristinId(input)).toList();
 
     if (customersFilteredByInput.isEmpty()) {
-      LOGGER.error(
+      LOGGER.warn(
           "Person '{}' is affiliated with [{}], which does not include input customer '{}'",
           person.getIdentifier(),
           customersWithActiveAffiliations.stream()
               .map(c -> c.getCristinId() + ":" + c.getId())
               .collect(Collectors.joining(", ")),
           input.customerId());
+      throw new ConflictException(
+          "Person %s has no active affiliation at customer %s"
+              .formatted(person.getIdentifier(), input.customerId()));
     }
 
     var customers =
@@ -168,31 +177,6 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
         .collect(Collectors.toSet());
   }
 
-  private void explainWhyUserCannotBeCreated(Person person, Set<CustomerDto> customers)
-      throws ConflictException {
-
-    if (isEmptyCollection(person.getAffiliations())) {
-      throw new ConflictException(noActiveAffiliationsMessage(person.getIdentifier()));
-    }
-    if (isEmptyCollection(customers)) {
-      throw new ConflictException(noCustomersForActiveAffiliations(person.getIdentifier()));
-    }
-  }
-
-  private String noCustomersForActiveAffiliations(String personId) {
-    return String.format(
-        "Person %s has no active affiliations with an Institution that is an NVA customer",
-        personId);
-  }
-
-  private String noActiveAffiliationsMessage(String personId) {
-    return String.format("Person %s has no active affiliations with an institution", personId);
-  }
-
-  private <T> boolean isEmptyCollection(Collection<T> collection) {
-    return isNull(collection) || collection.isEmpty();
-  }
-
   private UserDto addRolesAndViewingScope(UserDto newUser, CreateUserRequest input) {
     return getEventuallyConsistent(() -> identityService.getUser(newUser))
         .map(UserDto::copy)
@@ -208,16 +192,6 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
         .collect(Collectors.toSet());
   }
 
-  private Optional<UserDto> fetchExistingUser(CreateUserRequest input)
-      throws ConflictException, BadGatewayException {
-    var cristinPerson = fetchCristinPersonFromIdentifierOrNin(input);
-    if (cristinPerson.isPresent()) {
-      return fetchUserAtCustomer(cristinPerson.get(), input.customerId());
-    } else {
-      throw new ConflictException(personIsNotRegisteredError(input));
-    }
-  }
-
   private Optional<Person> fetchCristinPersonFromIdentifierOrNin(CreateUserRequest input)
       throws BadGatewayException {
     try {
@@ -226,6 +200,7 @@ public class CreateUserHandler extends HandlerWithEventualConsistency<CreateUser
           .orElseGet(
               () -> personRegistry.fetchPersonByNin(fromString(input.nationalIdentityNumber())));
     } catch (Exception e) {
+      LOGGER.error(PERSON_NOT_FETCHED_MESSAGE, e);
       throw new BadGatewayException(BAD_GATEWAY_ERROR_MESSAGE);
     }
   }

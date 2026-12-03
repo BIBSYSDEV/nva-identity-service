@@ -2,6 +2,7 @@ package no.unit.nva.handlers.data;
 
 import static nva.commons.apigateway.AccessRight.MANAGE_ALL_PROJECTS;
 import static nva.commons.apigateway.AccessRight.MANAGE_CHANNEL_CLAIMS;
+import static nva.commons.apigateway.AccessRight.MANAGE_CLINICAL_TRIALS_ALL;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.apigateway.AccessRight.MANAGE_DEGREE;
 import static nva.commons.apigateway.AccessRight.MANAGE_DEGREE_EMBARGO;
@@ -94,6 +95,12 @@ public class DefaultRoleSource implements RoleSource {
               List.of(MANAGE_OWN_AFFILIATION, MANAGE_RESOURCES_ALL, MANAGE_ALL_PROJECTS))
           .build();
 
+  private static final RoleDto CLINICAL_TRIAL_ADMIN_ROLE =
+      RoleDto.newBuilder()
+          .withRoleName(RoleName.CLINICAL_TRIAL_ADMIN)
+          .withAccessRights(List.of(MANAGE_CLINICAL_TRIALS_ALL, MANAGE_ALL_PROJECTS))
+          .build();
+
   @Override
   public List<RoleDto> roles() {
     return List.of(
@@ -107,6 +114,7 @@ public class DefaultRoleSource implements RoleSource {
         EDITOR_ROLE,
         INTERNAL_IMPORTER,
         CURATOR_THESIS_ROLE,
-        CURATOR_THESIS_EMBARGO_ROLE);
+        CURATOR_THESIS_EMBARGO_ROLE,
+        CLINICAL_TRIAL_ADMIN_ROLE);
   }
 }

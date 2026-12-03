@@ -37,9 +37,9 @@ public final class RandomUserDataGenerator {
     return RoleName.values()[randomInteger(RoleName.values().length)];
   }
 
-  public static RoleName randomRoleNameButNot(RoleName roleName) {
+  public static RoleName randomRoleNameButNot(RoleName... roleNames) {
     var values = new ArrayList<>(Arrays.asList(RoleName.values()));
-    values.remove(roleName);
+    values.removeAll(Arrays.asList(roleNames));
     return values.get(randomInteger(values.size()));
   }
 }

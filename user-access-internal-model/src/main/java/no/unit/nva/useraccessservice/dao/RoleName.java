@@ -17,6 +17,7 @@ public enum RoleName {
   APPLICATION_ADMIN("App-admin"),
   EDITOR("Editor"),
   CREATOR("Creator"),
+  CLINICAL_TRIAL_ADMIN("Clinical-trial-admin"),
   @Deprecated
   DEPRECATED_NVI_CURATOR("Nvi-curator"),
   @Deprecated

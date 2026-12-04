@@ -22,6 +22,7 @@ dependencies {
     implementation(nvaCatalog.jackson.datatype.problem)
     implementation(nvaCatalog.log4j.core)
     implementation(nvaCatalog.slf4j.api)
+    implementation(nvaLibs.identifiers)
     implementation(nvaLibs.json)
     implementation(project(":json-config"))
     testImplementation(nvaCatalog.assertj.core)

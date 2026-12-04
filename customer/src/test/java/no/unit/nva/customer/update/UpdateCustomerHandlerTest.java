@@ -1,6 +1,8 @@
 package no.unit.nva.customer.update;
 
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
+import static no.unit.nva.customer.CustomerHandler.INVALID_CRISTIN_ID;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.customer.update.UpdateCustomerHandler.IDENTIFIER;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
@@ -15,6 +17,7 @@ import static org.hamcrest.core.StringContains.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,7 +34,6 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.ApplicationDomain;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.CustomerDto.ServiceCenter;
@@ -42,11 +44,15 @@ import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import nva.commons.apigateway.GatewayResponse;
 import nva.commons.apigateway.MediaType;
-import nva.commons.apigateway.exceptions.NotFoundException;
+import nva.commons.apigateway.exceptions.ApiGatewayException;
+import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.core.Environment;
 import org.apache.http.HttpHeaders;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.zalando.problem.Problem;
 
@@ -69,7 +75,7 @@ public class UpdateCustomerHandlerTest {
   }
 
   @Test
-  void shouldReturnOkForValidRequest() throws IOException, InputException, NotFoundException {
+  void shouldReturnOkForValidRequest() throws IOException, ApiGatewayException {
     CustomerDto customer = createCustomer(UUID.randomUUID());
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
         .thenReturn(customer);
@@ -83,8 +89,7 @@ public class UpdateCustomerHandlerTest {
   }
 
   @Test
-  void shouldSetAutoPublishScopusImportFieldOnUpdate()
-      throws InputException, NotFoundException, IOException {
+  void shouldSetAutoPublishScopusImportFieldOnUpdate() throws IOException, ApiGatewayException {
     var customer = createCustomer(UUID.randomUUID());
     customer.setAutoPublishScopusImportFiles(false);
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
@@ -119,12 +124,41 @@ public class UpdateCustomerHandlerTest {
     return CustomerDto.builder()
         .withIdentifier(uuid)
         .withName("New Customer")
+        .withCristinId(randomCristinOrgId())
         .withCustomerOf(randomElement(ApplicationDomain.values()))
         .build();
   }
 
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"https://api.nva.unit.no/cristin/organization/185"})
+  void shouldReturnBadRequestWithoutUpdatingWhenCristinIdIsNotOrganizationId(URI cristinId)
+      throws IOException, ApiGatewayException {
+    var customer = createCustomer(UUID.randomUUID());
+    customer.setCristinId(cristinId);
+    var request = createInput(customer, Map.of(IDENTIFIER, customer.getIdentifier().toString()));
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
+    assertThat(response.getBody(), containsString(INVALID_CRISTIN_ID));
+    verify(customerServiceMock, never()).updateCustomer(any(UUID.class), any(CustomerDto.class));
+  }
+
   @Test
-  void shouldReturnForbiddenWhenNoAccess() throws InputException, NotFoundException, IOException {
+  void shouldReturnConflictWhenServiceRefusesUpdate() throws IOException, ApiGatewayException {
+    var customer = createCustomer(UUID.randomUUID());
+    when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
+        .thenThrow(new ConflictException(randomString()));
+    var request = createInput(customer, Map.of(IDENTIFIER, customer.getIdentifier().toString()));
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+  }
+
+  @Test
+  void shouldReturnForbiddenWhenNoAccess() throws IOException, ApiGatewayException {
     CustomerDto customer = createCustomer(UUID.randomUUID());
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
         .thenReturn(customer);
@@ -146,8 +180,7 @@ public class UpdateCustomerHandlerTest {
   }
 
   @Test
-  void requestToHandlerReturnsCustomerUpdated()
-      throws InputException, NotFoundException, IOException {
+  void requestToHandlerReturnsCustomerUpdated() throws IOException, ApiGatewayException {
     UUID identifier = UUID.randomUUID();
     CustomerDto customer = createCustomer(identifier);
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
@@ -165,8 +198,7 @@ public class UpdateCustomerHandlerTest {
   }
 
   @Test
-  void requestToHandlerReturnsCustomerInactiveUpdated()
-      throws InputException, NotFoundException, IOException {
+  void requestToHandlerReturnsCustomerInactiveUpdated() throws IOException, ApiGatewayException {
     UUID identifier = UUID.randomUUID();
     CustomerDto customer = createCustomer(identifier);
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
@@ -187,7 +219,7 @@ public class UpdateCustomerHandlerTest {
 
   @Test
   void requestToHandlerReturnsCustomerServiceCenterUpdated()
-      throws InputException, NotFoundException, IOException {
+      throws IOException, ApiGatewayException {
     UUID identifier = UUID.randomUUID();
     CustomerDto customer = createCustomer(identifier);
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
@@ -207,7 +239,7 @@ public class UpdateCustomerHandlerTest {
 
   @Test
   void shouldDropPolicyLinkWhenRightsRetentionStrategyIsSwitchedOff()
-      throws InputException, NotFoundException, IOException {
+      throws IOException, ApiGatewayException {
     var customer = createCustomer(UUID.randomUUID());
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
         .thenReturn(customer);
@@ -229,7 +261,7 @@ public class UpdateCustomerHandlerTest {
 
   @Test
   void shouldAcceptDeprecatedIdAsPolicyUriForRightsRetentionStrategy()
-      throws InputException, NotFoundException, IOException {
+      throws IOException, ApiGatewayException {
     var customer = createCustomer(UUID.randomUUID());
     var policyUri = randomUri();
     when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
@@ -244,8 +276,7 @@ public class UpdateCustomerHandlerTest {
     assertThat(capturedRightsRetentionStrategy().getPolicyUri(), is(equalTo(policyUri)));
   }
 
-  private RightsRetentionStrategyDto capturedRightsRetentionStrategy()
-      throws InputException, NotFoundException {
+  private RightsRetentionStrategyDto capturedRightsRetentionStrategy() throws ApiGatewayException {
     var captor = ArgumentCaptor.forClass(CustomerDto.class);
     verify(customerServiceMock).updateCustomer(any(UUID.class), captor.capture());
     return captor.getValue().getRightsRetentionStrategy();

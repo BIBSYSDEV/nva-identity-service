@@ -9,5 +9,7 @@ dependencies {
     implementation(nvaCatalog.aws.sdk2.dynamodblocal)
     implementation(nvaCatalog.hamcrest)
     implementation(nvaLibs.core)
+    implementation(nvaLibs.identifiers)
     implementation(nvaLibs.testutils)
+    implementation(project(":user-access-testing"))
 }

@@ -26,7 +26,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.SecretManagerDoiAgentDao;
@@ -54,7 +53,7 @@ class UpdateCustomerDoiHandlerTest {
   private UpdateCustomerDoiHandler handler;
 
   @BeforeEach
-  public void beforeEach() throws NotFoundException, InputException {
+  public void beforeEach() throws ApiGatewayException {
     this.outputStream = new ByteArrayOutputStream();
     customerServiceMock = mock(CustomerService.class);
     var secretsReaderMock = mock(SecretsReader.class);

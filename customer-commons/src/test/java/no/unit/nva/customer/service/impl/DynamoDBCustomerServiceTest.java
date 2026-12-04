@@ -1,5 +1,6 @@
 package no.unit.nva.customer.service.impl;
 
+import static java.util.Collections.emptyList;
 import static no.unit.nva.customer.model.VocabularyStatus.ALLOWED;
 import static no.unit.nva.customer.service.impl.DynamoDBCustomerService.CUSTOMERS_TABLE_NAME;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
@@ -38,7 +39,6 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -417,7 +417,8 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   void shouldIgnoreChannelClaimsWhenUpdatingCustomer()
       throws ConflictException, NotFoundException, InputException {
     var customer = createCustomerWithoutChannelClaim();
-    var customerWithChannelClaims = customer.overwriteChannelClaims(randomChannelClaimDtos());
+    var customerWithChannelClaims =
+        customer.copy().withChannelClaims(randomChannelClaimDtos()).build();
 
     var updatedCustomer =
         service.updateCustomer(customer.getIdentifier(), customerWithChannelClaims);
@@ -618,12 +619,12 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   private CustomerDto createCustomerWithoutChannelClaim()
       throws NotFoundException, ConflictException {
     var customer = newActiveCustomerDto();
-    return service.createCustomer(customer.overwriteChannelClaims(Collections.emptyList()));
+    return service.createCustomer(customer.copy().withChannelClaims(emptyList()).build());
   }
 
   private CustomerDto createCustomerWithChannelClaim(ChannelClaimDto channelClaim)
       throws NotFoundException, ConflictException {
     var customer = newActiveCustomerDto();
-    return service.createCustomer(customer.overwriteChannelClaims(List.of(channelClaim)));
+    return service.createCustomer(customer.copy().withChannelClaims(List.of(channelClaim)).build());
   }
 }

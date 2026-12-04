@@ -21,7 +21,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.util.Map;
 import java.util.UUID;
-import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimDto;
 import no.unit.nva.customer.model.channelclaim.ChannelConstraintDto;
@@ -134,11 +133,7 @@ class CreateChannelClaimHandlerTest extends LocalCustomerServiceDatabase {
 
   @Test
   void shouldReturnInternalErrorWhenUnexpectedError()
-      throws IOException,
-          InputException,
-          NotFoundException,
-          BadRequestException,
-          ConflictException {
+      throws IOException, NotFoundException, BadRequestException, ConflictException {
     var request = createValidRequest();
     var customerService = mock(CustomerService.class);
     doThrow(new IllegalStateException()).when(customerService).createChannelClaim(any(), any());

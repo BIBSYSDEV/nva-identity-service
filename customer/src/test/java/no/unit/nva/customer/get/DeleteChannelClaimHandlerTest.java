@@ -23,7 +23,6 @@ import java.io.InputStream;
 import java.util.Map;
 import java.util.UUID;
 import no.unit.nva.customer.delete.DeleteChannelClaimHandler;
-import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
@@ -102,7 +101,7 @@ class DeleteChannelClaimHandlerTest {
 
   @Test
   void shouldThrowInternalServerErrorWhenUnexpectedFailureOccurs()
-      throws IOException, InputException, NotFoundException {
+      throws IOException, NotFoundException {
     var request = createAuthenticatedRequest(randomUUID(), randomUUID(), MANAGE_CHANNEL_CLAIMS);
 
     new DeleteChannelClaimHandler(failingCustomerService(), new Environment())
@@ -137,7 +136,7 @@ class DeleteChannelClaimHandlerTest {
     assertEquals(HTTP_NO_CONTENT, response.getStatusCode());
   }
 
-  private static CustomerService failingCustomerService() throws InputException, NotFoundException {
+  private static CustomerService failingCustomerService() throws NotFoundException {
     var failingCustomerService = mock(CustomerService.class);
     doThrow(RuntimeException.class).when(failingCustomerService).deleteChannelClaim(any());
     return failingCustomerService;

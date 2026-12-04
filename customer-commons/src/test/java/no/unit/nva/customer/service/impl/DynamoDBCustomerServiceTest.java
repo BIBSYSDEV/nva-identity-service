@@ -1,5 +1,6 @@
 package no.unit.nva.customer.service.impl;
 
+import static java.util.Collections.emptyList;
 import static no.unit.nva.customer.model.VocabularyStatus.ALLOWED;
 import static no.unit.nva.customer.service.impl.DynamoDBCustomerService.CUSTOMERS_TABLE_NAME;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
@@ -26,19 +27,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import java.net.URI;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +59,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
@@ -152,6 +150,30 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
     var createdCustomer = service.createCustomer(customer);
     var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
     assertEquals(createdCustomer.getCreatedDate(), updatedCustomer.getCreatedDate());
+  }
+
+  @Test
+  void shouldKeepStoredCreatedDateWhenUpdateLeavesItOut()
+      throws NotFoundException, InputException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var storedCreatedDate = createdCustomer.getCreatedDate();
+
+    createdCustomer.setCreatedDate(null);
+    var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
+
+    assertEquals(storedCreatedDate, updatedCustomer.getCreatedDate());
+  }
+
+  @Test
+  void shouldKeepStoredCreatedDateWhenUpdateSendsAnotherValue()
+      throws NotFoundException, InputException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var storedCreatedDate = createdCustomer.getCreatedDate();
+
+    createdCustomer.setCreatedDate(randomInstant().toString());
+    var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
+
+    assertEquals(storedCreatedDate, updatedCustomer.getCreatedDate());
   }
 
   @Test
@@ -252,67 +274,60 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void getCustomerTableErrorThrowsException() {
-    final var expectedMessage = randomString();
-    DynamoDbTable<CustomerDao> failingTable = mock(DynamoDbTable.class);
-    when(failingTable.getItem(any(CustomerDao.class)))
-        .thenAnswer(ignored -> {
-          throw new RuntimeException(expectedMessage);
-        });
-    var failingService = new DynamoDBCustomerService(failingTable);
-    var exception =
-        assertThrows(RuntimeException.class, () -> failingService.getCustomer(UUID.randomUUID()));
-    assertEquals(expectedMessage, exception.getMessage());
-  }
+  void shouldFailWithTableErrorWhenReadingCustomer() {
+    var tableError = new RuntimeException(randomString());
+    var tableThatFailsOnRead = spyOnCustomersTable();
+    doThrow(tableError).when(tableThatFailsOnRead).getItem(any(CustomerDao.class));
+    var serviceWithFailingTable = new DynamoDBCustomerService(tableThatFailsOnRead);
 
-  @Test
-  void getCustomersTableErrorThrowsException() {
-    DynamoDbTable<CustomerDao> failingTable = mock(DynamoDbTable.class);
-    final var expectedMessage = randomString();
-    when(failingTable.scan())
-        .thenAnswer(ignored -> {
-          throw new RuntimeException(expectedMessage);
-        });
-    var failingService = new DynamoDBCustomerService(failingTable);
-    var exception = assertThrows(RuntimeException.class, failingService::getCustomers);
-    assertEquals(expectedMessage, exception.getMessage());
-  }
-
-  @Test
-  void createCustomerTableErrorThrowsException() {
-    DynamoDbTable<CustomerDao> failingTable = mock(DynamoDbTable.class);
-    final var expectedMessage = randomString();
-    doAnswer(
-            ignored -> {
-              throw new RuntimeException(expectedMessage);
-            })
-        .when(failingTable)
-        .putItem(any(CustomerDao.class));
-    var failingService = new DynamoDBCustomerService(failingTable);
-    var exception =
+    var thrownError =
         assertThrows(
-            RuntimeException.class, () -> failingService.createCustomer(newInactiveCustomerDto()));
-    assertEquals(expectedMessage, exception.getMessage());
+            RuntimeException.class, () -> serviceWithFailingTable.getCustomer(UUID.randomUUID()));
+
+    assertSame(tableError, thrownError);
   }
 
   @Test
-  void updateCustomerTableErrorThrowsException() {
-    DynamoDbTable<CustomerDao> failingTable = mock(DynamoDbTable.class);
-    final var expectedMessage = randomString();
-    doAnswer(
-            ignored -> {
-              throw new RuntimeException(expectedMessage);
-            })
-        .when(failingTable)
-        .putItem(any(CustomerDao.class));
-    var failingService = new DynamoDBCustomerService(failingTable);
-    var customer = newActiveCustomerDto();
-    customer.setIdentifier(UUID.randomUUID());
-    var exception =
+  void shouldFailWithTableErrorWhenListingCustomers() {
+    var tableError = new RuntimeException(randomString());
+    var tableThatFailsOnScan = spyOnCustomersTable();
+    doThrow(tableError).when(tableThatFailsOnScan).scan();
+    var serviceWithFailingTable = new DynamoDBCustomerService(tableThatFailsOnScan);
+
+    var thrownError = assertThrows(RuntimeException.class, serviceWithFailingTable::getCustomers);
+
+    assertSame(tableError, thrownError);
+  }
+
+  @Test
+  void shouldFailWithTableErrorWhenCreatingCustomer() {
+    var tableError = new RuntimeException(randomString());
+    var serviceWithFailingTable =
+        new DynamoDBCustomerService(customersTableThatFailsOnWrite(tableError));
+
+    var thrownError =
         assertThrows(
             RuntimeException.class,
-            () -> failingService.putCustomer(customer.getIdentifier(), customer, false));
-    assertEquals(expectedMessage, exception.getMessage());
+            () -> serviceWithFailingTable.createCustomer(newActiveCustomerDto()));
+
+    assertSame(tableError, thrownError);
+  }
+
+  @Test
+  void shouldFailWithTableErrorWhenUpdatingCustomer() throws NotFoundException, ConflictException {
+    var storedCustomer = service.createCustomer(newActiveCustomerDto());
+    var tableError = new RuntimeException(randomString());
+    var serviceWithFailingTable =
+        new DynamoDBCustomerService(customersTableThatFailsOnWrite(tableError));
+
+    var thrownError =
+        assertThrows(
+            RuntimeException.class,
+            () ->
+                serviceWithFailingTable.updateCustomer(
+                    storedCustomer.getIdentifier(), storedCustomer));
+
+    assertSame(tableError, thrownError);
   }
 
   @Test
@@ -346,7 +361,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
 
   @Test
   void shouldCreateChannelClaimForCustomer()
-      throws ConflictException, NotFoundException, InputException, BadRequestException {
+      throws ConflictException, NotFoundException, BadRequestException {
     var customer = createCustomerWithoutChannelClaim();
     var channelClaim = randomChannelClaimDto();
     service.createChannelClaim(customer.getIdentifier(), channelClaim);
@@ -393,9 +408,11 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   void shouldIgnoreChannelClaimsWhenUpdatingCustomer()
       throws ConflictException, NotFoundException, InputException {
     var customer = createCustomerWithoutChannelClaim();
-    customer.overwriteChannelClaims(randomChannelClaimDtos());
+    var customerWithChannelClaims =
+        customer.copy().withChannelClaims(randomChannelClaimDtos()).build();
 
-    var updatedCustomer = service.updateCustomer(customer.getIdentifier(), customer);
+    var updatedCustomer =
+        service.updateCustomer(customer.getIdentifier(), customerWithChannelClaims);
     assertTrue(updatedCustomer.getChannelClaims().isEmpty());
   }
 
@@ -461,8 +478,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldRemoveChannelClaimFromCustomer()
-      throws ConflictException, NotFoundException, InputException {
+  void shouldRemoveChannelClaimFromCustomer() throws ConflictException, NotFoundException {
     var channelClaim = randomChannelClaimDto();
     createCustomerWithChannelClaim(channelClaim);
 
@@ -473,12 +489,15 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldNotCallUpdateCustomerWhenRemovingNotExistingChannelClaim()
-      throws NotFoundException, InputException {
-    var mockedService = mock(DynamoDBCustomerService.class);
-    mockedService.deleteChannelClaim(UUID.randomUUID());
+  void shouldNotChangeCustomerWhenDeletingChannelClaimThatDoesNotExist()
+      throws ConflictException, NotFoundException {
+    var customer = createCustomerWithChannelClaim(randomChannelClaimDto());
 
-    verify(mockedService, never()).putCustomer(any(), any(), eq(false));
+    service.deleteChannelClaim(UUID.randomUUID());
+
+    var customerAfterDeletion = service.getCustomer(customer.getIdentifier());
+    assertEquals(customer.getChannelClaims(), customerAfterDeletion.getChannelClaims());
+    assertEquals(customer.getModifiedDate(), customerAfterDeletion.getModifiedDate());
   }
 
   @Test
@@ -493,6 +512,18 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
     var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
 
     assertTrue(updatedCustomer.isAutoPublishScopusImportFiles());
+  }
+
+  private DynamoDbTable<CustomerDao> customersTableThatFailsOnWrite(RuntimeException tableError) {
+    var tableThatFailsOnWrite = spyOnCustomersTable();
+    doThrow(tableError).when(tableThatFailsOnWrite).putItem(any(CustomerDao.class));
+    return tableThatFailsOnWrite;
+  }
+
+  /** The local customers table, where a test can make single operations fail. */
+  private DynamoDbTable<CustomerDao> spyOnCustomersTable() {
+    var enhancedClient = DynamoDbEnhancedClient.builder().dynamoDbClient(dynamoClient).build();
+    return spy(enhancedClient.table(CUSTOMERS_TABLE_NAME, CustomerDao.TABLE_SCHEMA));
   }
 
   private CustomerDto newActiveCustomerDto() {
@@ -593,12 +624,12 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   private CustomerDto createCustomerWithoutChannelClaim()
       throws NotFoundException, ConflictException {
     var customer = newActiveCustomerDto();
-    return service.createCustomer(customer.overwriteChannelClaims(Collections.emptyList()));
+    return service.createCustomer(customer.copy().withChannelClaims(emptyList()).build());
   }
 
   private CustomerDto createCustomerWithChannelClaim(ChannelClaimDto channelClaim)
       throws NotFoundException, ConflictException {
     var customer = newActiveCustomerDto();
-    return service.createCustomer(customer.overwriteChannelClaims(List.of(channelClaim)));
+    return service.createCustomer(customer.copy().withChannelClaims(List.of(channelClaim)).build());
   }
 }

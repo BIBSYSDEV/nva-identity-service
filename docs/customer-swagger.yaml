@@ -213,8 +213,8 @@ paths:
       summary: Update Customer
       description: >-
         Replaces the customer with the request body, except the fields the service owns.
-        The created date and the channel claims stay as stored, whatever the body holds.
-        Use /{identifier}/channel-claim to change the channel claims.
+        The created date, the channel claims and the DOI agent stay as stored, whatever the body holds.
+        Use /{identifier}/channel-claim to change the channel claims and /{identifier}/doiagent to change the DOI agent.
       operationId: updateCustomer
       security:
         - CognitoUserPool:

@@ -18,6 +18,7 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomInstant;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
+import static nva.commons.core.attempt.Try.attempt;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
@@ -54,6 +55,7 @@ import no.unit.nva.customer.model.VocabularyDto;
 import no.unit.nva.customer.model.VocabularyStatus;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimDto;
 import no.unit.nva.customer.testing.LocalCustomerServiceDatabase;
+import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -350,9 +352,8 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldRefuseActiveCustomerAtInstitutionThatHasActiveCustomer()
-      throws NotFoundException, ConflictException {
-    var existingCustomer = service.createCustomer(activeCustomerAt("185.90.0.0"));
+  void shouldRefuseActiveCustomerAtInstitutionThatHasActiveCustomer() {
+    var existingCustomer = existingCustomer(activeCustomerAt("185.90.0.0"));
     var customerAtOtherUnit = activeCustomerAt("185.0.0.0");
 
     var exception =
@@ -363,112 +364,99 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldCreateActiveCustomerAtInstitutionWhoseCustomerIsInactive()
-      throws NotFoundException, ConflictException {
-    service.createCustomer(inactiveCustomerAt("185.90.0.0"));
+  void shouldCreateActiveCustomerAtInstitutionWhoseCustomerIsInactive() {
+    existingCustomer(inactiveCustomerAt("185.90.0.0"));
     var customerAtOtherUnit = activeCustomerAt("185.0.0.0");
 
     assertDoesNotThrow(() -> service.createCustomer(customerAtOtherUnit));
   }
 
   @Test
-  void shouldCreateInactiveCustomerAtInstitutionThatHasActiveCustomer()
-      throws NotFoundException, ConflictException {
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
+  void shouldCreateInactiveCustomerAtInstitutionThatHasActiveCustomer() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
     var customerAtOtherUnit = inactiveCustomerAt("185.0.0.0");
 
     assertDoesNotThrow(() -> service.createCustomer(customerAtOtherUnit));
   }
 
   @Test
-  void shouldRefuseCristinIdOfInactiveCustomer() throws NotFoundException, ConflictException {
-    service.createCustomer(inactiveCustomerAt("185.90.0.0"));
+  void shouldRefuseCristinIdOfInactiveCustomer() {
+    existingCustomer(inactiveCustomerAt("185.90.0.0"));
     var customerWithSameCristinId = inactiveCustomerAt("185.90.0.0");
 
     assertThrows(ConflictException.class, () -> service.createCustomer(customerWithSameCristinId));
   }
 
   @Test
-  void shouldCreateCustomerBesideCustomerWhoseCristinIdIsNotOrganizationId()
-      throws NotFoundException, ConflictException {
+  void shouldCreateCustomerBesideCustomerWhoseCristinIdIsNotOrganizationId() {
     var customerWithOldStyleId = newActiveCustomerDto();
     customerWithOldStyleId.setCristinId(randomUri());
-    service.createCustomer(customerWithOldStyleId);
+    existingCustomer(customerWithOldStyleId);
 
     assertDoesNotThrow(() -> service.createCustomer(activeCustomerAt("185.90.0.0")));
   }
 
   @Test
-  void shouldRefuseUpdateThatMovesActiveCustomerToInstitutionWithActiveCustomer()
-      throws NotFoundException, ConflictException {
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
-    var customer = service.createCustomer(activeCustomerAt("20754.0.0.0"));
+  void shouldRefuseUpdateThatMovesActiveCustomerToInstitutionWithActiveCustomer() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    var customer = existingCustomer(activeCustomerAt("20754.0.0.0"));
     customer.setCristinId(cristinOrgId("185.0.0.0"));
 
-    assertThrows(
-        ConflictException.class, () -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertThrows(ConflictException.class, () -> update(customer));
   }
 
   @Test
-  void shouldUpdateCustomerToFreeInstitution() throws NotFoundException, ConflictException {
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
-    var customer = service.createCustomer(activeCustomerAt("20754.0.0.0"));
+  void shouldUpdateCustomerToFreeInstitution() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    var customer = existingCustomer(activeCustomerAt("20754.0.0.0"));
     customer.setCristinId(cristinOrgId("194.0.0.0"));
 
-    assertDoesNotThrow(() -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertDoesNotThrow(() -> update(customer));
   }
 
   @Test
-  void shouldRefuseUpdateToCristinIdOfInactiveCustomer()
-      throws NotFoundException, ConflictException {
-    var inactiveCustomer = service.createCustomer(inactiveCustomerAt("185.90.0.0"));
-    var customer = service.createCustomer(inactiveCustomerAt("20754.0.0.0"));
+  void shouldRefuseUpdateToCristinIdOfInactiveCustomer() {
+    var inactiveCustomer = existingCustomer(inactiveCustomerAt("185.90.0.0"));
+    var customer = existingCustomer(inactiveCustomerAt("20754.0.0.0"));
     customer.setCristinId(inactiveCustomer.getCristinId());
 
-    assertThrows(
-        ConflictException.class, () -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertThrows(ConflictException.class, () -> update(customer));
   }
 
   @Test
-  void shouldRefuseReactivatingCustomerAtInstitutionWithActiveCustomer()
-      throws NotFoundException, ConflictException {
-    var customer = service.createCustomer(inactiveCustomerAt("185.0.0.0"));
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
+  void shouldRefuseReactivatingCustomerAtInstitutionWithActiveCustomer() {
+    var customer = existingCustomer(inactiveCustomerAt("185.0.0.0"));
+    existingCustomer(activeCustomerAt("185.90.0.0"));
     customer.setInactiveFrom(null);
 
-    assertThrows(
-        ConflictException.class, () -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertThrows(ConflictException.class, () -> update(customer));
   }
 
   @Test
-  void shouldReactivateCustomerAtInstitutionWhoseOtherCustomerIsInactive()
-      throws NotFoundException, ConflictException {
-    var customer = service.createCustomer(inactiveCustomerAt("185.0.0.0"));
-    service.createCustomer(inactiveCustomerAt("185.90.0.0"));
+  void shouldReactivateCustomerAtInstitutionWhoseOtherCustomerIsInactive() {
+    var customer = existingCustomer(inactiveCustomerAt("185.0.0.0"));
+    existingCustomer(inactiveCustomerAt("185.90.0.0"));
     customer.setInactiveFrom(null);
 
-    assertDoesNotThrow(() -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertDoesNotThrow(() -> update(customer));
   }
 
   @Test
-  void shouldDeactivateCustomerThatSharesInstitutionWithActiveCustomer()
-      throws NotFoundException, ConflictException, InputException {
+  void shouldDeactivateCustomerThatSharesInstitutionWithActiveCustomer() {
     var customer = activeCustomerBesideActiveCustomerAtSameInstitution();
 
     customer.setInactiveFrom(Instant.now().minusSeconds(60L));
 
-    assertDoesNotThrow(() -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertDoesNotThrow(() -> update(customer));
   }
 
   @Test
-  void shouldRefuseUpdateThatKeepsCustomerActiveBesideActiveCustomerAtSameInstitution()
-      throws NotFoundException, ConflictException, InputException {
+  void shouldRefuseUpdateThatKeepsCustomerActiveBesideActiveCustomerAtSameInstitution() {
     var customer = activeCustomerBesideActiveCustomerAtSameInstitution();
 
     customer.setName(randomString());
 
-    assertThrows(
-        ConflictException.class, () -> service.updateCustomer(customer.getIdentifier(), customer));
+    assertThrows(ConflictException.class, () -> update(customer));
   }
 
   @Test
@@ -643,12 +631,20 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   /**
    * Stored with putCustomer, which checks nothing, since the service refuses to create the pair.
    */
-  private CustomerDto activeCustomerBesideActiveCustomerAtSameInstitution()
-      throws NotFoundException, ConflictException, InputException {
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
-    var customer = service.createCustomer(inactiveCustomerAt("185.0.0.0"));
+  private CustomerDto activeCustomerBesideActiveCustomerAtSameInstitution() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    var customer = existingCustomer(inactiveCustomerAt("185.0.0.0"));
     customer.setInactiveFrom(null);
-    return service.putCustomer(customer.getIdentifier(), customer, false);
+    return attempt(() -> service.putCustomer(customer.getIdentifier(), customer, false))
+        .orElseThrow();
+  }
+
+  private CustomerDto existingCustomer(CustomerDto customer) {
+    return attempt(() -> service.createCustomer(customer)).orElseThrow();
+  }
+
+  private CustomerDto update(CustomerDto customer) throws ApiGatewayException {
+    return service.updateCustomer(customer.getIdentifier(), customer);
   }
 
   private CustomerDto newInactiveCustomerDto() {

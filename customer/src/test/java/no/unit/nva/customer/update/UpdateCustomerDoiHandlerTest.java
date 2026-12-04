@@ -36,6 +36,7 @@ import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import nva.commons.apigateway.GatewayResponse;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
+import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.secrets.SecretsReader;
 import nva.commons.secrets.SecretsWriter;
@@ -54,7 +55,7 @@ class UpdateCustomerDoiHandlerTest {
   private UpdateCustomerDoiHandler handler;
 
   @BeforeEach
-  public void beforeEach() throws NotFoundException, InputException {
+  public void beforeEach() throws NotFoundException, InputException, ConflictException {
     this.outputStream = new ByteArrayOutputStream();
     customerServiceMock = mock(CustomerService.class);
     var secretsReaderMock = mock(SecretsReader.class);

@@ -19,6 +19,7 @@ import nva.commons.apigateway.MediaType;
 import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.BadRequestException;
+import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.ForbiddenException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.Environment;
@@ -82,7 +83,7 @@ public class UpdateCustomerDoiHandler extends CustomerDoiHandler<String> {
   }
 
   private void updateCustomer(UUID customerId, DoiAgentDto input)
-      throws NotFoundException, InputException {
+      throws NotFoundException, InputException, ConflictException {
 
     var customer = customerService.getCustomer(customerId);
     customer.setDoiAgent(input);

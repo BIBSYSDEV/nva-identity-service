@@ -4,6 +4,7 @@ import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValues
 import static no.unit.nva.testutils.RandomDataGenerator.randomBoolean;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomInstant;
+import static no.unit.nva.testutils.RandomDataGenerator.randomInteger;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -58,7 +59,7 @@ public final class CustomerDataGenerator {
     CustomerDto customer =
         CustomerDto.builder()
             .withName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomApplicationDomain())
             .withFeideOrganizationDomain(randomString())
             .withModifiedDate(randomInstant())
@@ -275,9 +276,13 @@ public final class CustomerDataGenerator {
   }
 
   public static URI randomCristinOrgId() {
+    return cristinOrgId(randomInteger() + ".0.0.0");
+  }
+
+  public static URI cristinOrgId(String organizationNumber) {
     return new UriWrapper("https", API_DOMAIN)
         .addChild(CRISTIN_PATH)
-        .addChild(randomString())
+        .addChild(organizationNumber)
         .getUri();
   }
 

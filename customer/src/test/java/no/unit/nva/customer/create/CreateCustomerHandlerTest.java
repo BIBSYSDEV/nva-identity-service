@@ -4,17 +4,21 @@ import static java.net.HttpURLConnection.HTTP_BAD_REQUEST;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_AND_FILES;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_ONLY;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.cristinOrgId;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomDoiAgent;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomRightsRetentionStrategy;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.customer.testing.TestHeaders.getResponseHeaders;
+import static no.unit.nva.customer.validator.CristinIdValidator.INVALID_CRISTIN_ID_MESSAGE;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.core.attempt.Try.attempt;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
@@ -51,6 +55,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.zalando.problem.Problem;
 
 public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
@@ -109,7 +115,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   private CustomerDto validCustomerDto() {
     return CustomerDto.builder()
         .withName("New Customer")
-        .withCristinId(randomUri())
+        .withCristinId(randomCristinOrgId())
         .withVocabularies(Collections.emptySet())
         .withCustomerOf(randomElement(ApplicationDomain.values()))
         .withDoiAgent(randomDoiAgent(randomString()))
@@ -162,7 +168,11 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   void shouldReturnInactiveFromWhenValueIsSet() throws BadRequestException, IOException {
     var inactiveFrom = Instant.now();
     var customerDto =
-        CustomerDto.builder().withName("New Customer").withInactiveFrom(inactiveFrom).build();
+        CustomerDto.builder()
+            .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
+            .withInactiveFrom(inactiveFrom)
+            .build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
     var response = executeRequest(requestBody, CustomerDto.class);
     var actualResponseBody = CustomerDto.fromJson(response.getBody());
@@ -175,6 +185,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var customerDto =
         CustomerDto.builder()
             .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
             .withVocabularies(Collections.emptySet())
             .withPublicationWorkflow(REGISTRATOR_PUBLISHES_METADATA_ONLY)
             .withCustomerOf(randomElement(ApplicationDomain.values()))
@@ -192,6 +203,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var customerDto =
         CustomerDto.builder()
             .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
             .withVocabularies(Collections.emptySet())
             .withPublicationWorkflow(REGISTRATOR_PUBLISHES_METADATA_ONLY)
             .build();
@@ -208,6 +220,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var customerDto =
         CustomerDto.builder()
             .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
             .withServiceCenter(new ServiceCenter(testServiceCenterUri, randomString()))
             .build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
@@ -220,7 +233,11 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldReturnGeneralSupportEnabledWhenValueIsSet() throws BadRequestException, IOException {
     var customerDto =
-        CustomerDto.builder().withName("New Customer").withGeneralSupportEnabled(true).build();
+        CustomerDto.builder()
+            .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
+            .withGeneralSupportEnabled(true)
+            .build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
     var response = executeRequest(requestBody, CustomerDto.class);
     var actualResponseBody = CustomerDto.fromJson(response.getBody());
@@ -254,6 +271,33 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
   }
 
+  @Test
+  void shouldReturnConflictWhenInstitutionAlreadyHasActiveCustomer() throws IOException {
+    var customerAtTopUnit = validCustomerDto();
+    customerAtTopUnit.setCristinId(cristinOrgId("185.90.0.0"));
+    executeRequest(CreateCustomerRequest.fromCustomerDto(customerAtTopUnit), CustomerDto.class);
+    var customerAtOtherUnit = validCustomerDto();
+    customerAtOtherUnit.setCristinId(cristinOrgId("185.0.0.0"));
+
+    var response =
+        executeRequest(CreateCustomerRequest.fromCustomerDto(customerAtOtherUnit), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"https://api.nva.unit.no/cristin/organization/185"})
+  void shouldReturnBadRequestWhenCristinIdIsNotOrganizationId(URI cristinId) throws IOException {
+    var customer = validCustomerDto();
+    customer.setCristinId(cristinId);
+
+    var response = executeRequest(CreateCustomerRequest.fromCustomerDto(customer), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HTTP_BAD_REQUEST)));
+    assertThat(response.getBody(), containsString(INVALID_CRISTIN_ID_MESSAGE));
+  }
+
   private GatewayResponse<CustomerDto> insertCustomerWithSameInstitutionId(
       CreateCustomerRequest requestBody) throws IOException {
     return executeRequest(requestBody, CustomerDto.class);
@@ -285,6 +329,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var customerDto =
         CustomerDto.builder()
             .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
             .withAllowFileUploadForTypes(randomAllowFileUploadFor)
             .build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
@@ -306,6 +351,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var customerDto =
         CustomerDto.builder()
             .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
             .withAllowFileUploadForTypes(allowFileUploadForTypes)
             .build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
@@ -322,6 +368,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var customerDto =
         CustomerDto.builder()
             .withName("New Customer")
+            .withCristinId(randomCristinOrgId())
             .withAllowFileUploadForTypes(randomAllowFileUploadForTypes())
             .build();
 

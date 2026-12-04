@@ -10,6 +10,7 @@ import no.unit.nva.customer.Constants;
 import no.unit.nva.customer.CustomerHandler;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.CustomerService;
+import no.unit.nva.customer.validator.CristinIdValidator;
 import nva.commons.apigateway.MediaType;
 import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
@@ -50,6 +51,7 @@ public class CreateCustomerHandler extends CustomerHandler<CreateCustomerRequest
     if (!userIsAuthorized(requestInfo)) {
       throw new ForbiddenException();
     }
+    CristinIdValidator.validate(createCustomerRequest.getCristinId());
   }
 
   @Override

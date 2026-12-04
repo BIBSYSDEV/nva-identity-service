@@ -33,7 +33,7 @@ public interface CustomerService {
   List<CustomerDto> refreshCustomers();
 
   void createChannelClaim(UUID customerIdentifier, ChannelClaimDto channelClaim)
-      throws NotFoundException, InputException, BadRequestException, ConflictException;
+      throws NotFoundException, BadRequestException, ConflictException;
 
   Collection<ChannelClaimWithClaimer> getChannelClaims();
 
@@ -41,5 +41,5 @@ public interface CustomerService {
 
   Optional<ChannelClaimWithClaimer> getChannelClaim(UUID identifier);
 
-  void deleteChannelClaim(UUID identifier) throws NotFoundException, InputException;
+  void deleteChannelClaim(UUID identifier) throws NotFoundException;
 }

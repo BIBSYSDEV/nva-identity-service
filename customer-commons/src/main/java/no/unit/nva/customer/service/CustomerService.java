@@ -9,6 +9,7 @@ import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimDto;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimWithClaimer;
+import no.unit.nva.customer.model.interfaces.DoiAgent;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -27,6 +28,8 @@ public interface CustomerService {
 
   CustomerDto updateCustomer(UUID identifier, CustomerDto customer)
       throws InputException, NotFoundException;
+
+  void updateDoiAgent(UUID identifier, DoiAgent doiAgent) throws NotFoundException;
 
   CustomerDto getCustomerByCristinId(URI cristinId) throws NotFoundException;
 

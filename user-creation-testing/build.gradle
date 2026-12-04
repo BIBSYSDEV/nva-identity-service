@@ -14,6 +14,7 @@ dependencies {
     implementation(nvaLibs.core)
     implementation(nvaLibs.json)
     implementation(nvaLibs.testutils)
+    implementation(project(":user-access-testing"))
 }
 
 test {

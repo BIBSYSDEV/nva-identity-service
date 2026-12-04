@@ -1,6 +1,7 @@
 package no.unit.nva.useraccessservice.userceation.testing.cristin;
 
 import static java.util.Objects.nonNull;
+import static no.unit.nva.RandomUserDataGenerator.uniqueInstitutionNumber;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.useraccessservice.userceation.testing.cristin.RandomNin.randomNin;
 
@@ -258,7 +259,7 @@ public class MockPersonRegistry {
   }
 
   private CristinAffiliationInstitution createAffiliationInstitution() {
-    var identifier = randomString();
+    var identifier = uniqueInstitutionNumber();
     return new CristinAffiliationInstitution(
         identifier, wireMockStubs.generateInstitutionUrl(identifier));
   }

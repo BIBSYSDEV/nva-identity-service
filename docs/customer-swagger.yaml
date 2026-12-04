@@ -211,6 +211,10 @@ paths:
                   $ref: "#/components/examples/BadGatewayProblemExample"
     put:
       summary: Update Customer
+      description: >-
+        Replaces the customer with the request body, except the fields the service owns.
+        The created date and the channel claims stay as stored, whatever the body holds.
+        Use /{identifier}/channel-claim to change the channel claims.
       operationId: updateCustomer
       security:
         - CognitoUserPool:
@@ -1071,9 +1075,11 @@ components:
         createdDate:
           type: string
           format: date-time
+          description: set by the service when the customer is created, ignored in requests
         modifiedDate:
           type: string
           format: date-time
+          description: set by the service on every change, ignored in requests
         name:
           type: string
         displayName:

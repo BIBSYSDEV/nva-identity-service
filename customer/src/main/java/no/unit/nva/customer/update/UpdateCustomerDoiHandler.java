@@ -11,7 +11,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.Constants;
 import no.unit.nva.customer.CustomerDoiHandler;
-import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.SecretManagerDoiAgentDao;
 import no.unit.nva.customer.service.CustomerService;
@@ -20,7 +19,6 @@ import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ForbiddenException;
-import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.Environment;
 import nva.commons.core.JacocoGenerated;
 import nva.commons.secrets.SecretsReader;
@@ -71,7 +69,7 @@ public class UpdateCustomerDoiHandler extends CustomerDoiHandler<String> {
 
     var persistedDoiAgent = updateSecretManager(customerId, input);
 
-    updateCustomer(customerId, persistedDoiAgent);
+    customerService.updateDoiAgent(customerId, persistedDoiAgent);
 
     return attempt(() -> mapperToJsonCompact.writeValueAsString(persistedDoiAgent)).orElseThrow();
   }
@@ -79,15 +77,6 @@ public class UpdateCustomerDoiHandler extends CustomerDoiHandler<String> {
   @Override
   protected Integer getSuccessStatusCode(String input, String output) {
     return HttpURLConnection.HTTP_OK;
-  }
-
-  private void updateCustomer(UUID customerId, DoiAgentDto input)
-      throws NotFoundException, InputException {
-
-    var customer = customerService.getCustomer(customerId);
-    customer.setDoiAgent(input);
-
-    customerService.updateCustomer(customerId, customer);
   }
 
   private DoiAgentDto updateSecretManager(UUID customerId, String input)

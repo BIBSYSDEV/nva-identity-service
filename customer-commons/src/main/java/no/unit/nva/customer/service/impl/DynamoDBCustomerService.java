@@ -16,6 +16,7 @@ import no.unit.nva.customer.model.CustomerDao;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimDto;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimWithClaimer;
+import no.unit.nva.customer.model.interfaces.DoiAgent;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.customer.validator.ChannelClaimValidator;
 import nva.commons.apigateway.exceptions.BadRequestException;
@@ -108,10 +109,21 @@ public class DynamoDBCustomerService implements CustomerService {
       throws InputException, NotFoundException {
     validateIdentifier(identifier, customer);
     var storedCustomer = getCustomer(identifier);
-    var customerWithStoredChannelClaims =
-        customer.copy().withChannelClaims(storedCustomer.getChannelClaims()).build();
-    storeUpdatedCustomer(customerWithStoredChannelClaims, storedCustomer);
+    var customerWithStoredChannelClaimsAndDoiAgent =
+        customer
+            .copy()
+            .withChannelClaims(storedCustomer.getChannelClaims())
+            .withDoiAgent(storedCustomer.getDoiAgent())
+            .build();
+    storeUpdatedCustomer(customerWithStoredChannelClaimsAndDoiAgent, storedCustomer);
     return getCustomer(identifier);
+  }
+
+  @Override
+  public void updateDoiAgent(UUID identifier, DoiAgent doiAgent) throws NotFoundException {
+    var storedCustomer = getCustomer(identifier);
+    var customerWithNewDoiAgent = storedCustomer.copy().withDoiAgent(doiAgent).build();
+    storeUpdatedCustomer(customerWithNewDoiAgent, storedCustomer);
   }
 
   private void storeUpdatedCustomer(CustomerDto customer, CustomerDto storedCustomer) {

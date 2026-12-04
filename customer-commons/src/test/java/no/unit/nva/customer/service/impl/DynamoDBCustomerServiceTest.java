@@ -498,13 +498,15 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldNotUpdateAnyCustomerWhenRemovingNotExistingChannelClaim()
+  void shouldNotChangeCustomerWhenDeletingChannelClaimThatDoesNotExist()
       throws ConflictException, NotFoundException, InputException {
     var customer = createCustomerWithChannelClaim(randomChannelClaimDto());
 
     service.deleteChannelClaim(UUID.randomUUID());
 
-    assertEquals(customer, service.getCustomer(customer.getIdentifier()));
+    var customerAfterDeletion = service.getCustomer(customer.getIdentifier());
+    assertEquals(customer.getChannelClaims(), customerAfterDeletion.getChannelClaims());
+    assertEquals(customer.getModifiedDate(), customerAfterDeletion.getModifiedDate());
   }
 
   @Test

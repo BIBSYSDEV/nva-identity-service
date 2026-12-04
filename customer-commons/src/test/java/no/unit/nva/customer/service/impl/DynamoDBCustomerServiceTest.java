@@ -404,6 +404,18 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
+  void shouldRefuseToCreateCustomerWhileStoredActiveCustomerHasInvalidCristinId() {
+    var storedCustomer = existingCustomer(activeCustomerAt("185.90.0.0"));
+    storedCustomer.setCristinId(randomUri());
+    attempt(() -> service.putCustomer(storedCustomer.getIdentifier(), storedCustomer, false))
+        .orElseThrow();
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.createCustomer(activeCustomerAt("20754.0.0.0")));
+  }
+
+  @Test
   void shouldRefuseUpdateThatMovesActiveCustomerToInstitutionWithActiveCustomer() {
     existingCustomer(activeCustomerAt("185.90.0.0"));
     var customer = existingCustomer(activeCustomerAt("20754.0.0.0"));

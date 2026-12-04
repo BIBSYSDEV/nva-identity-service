@@ -1,10 +1,10 @@
 package no.unit.nva.customer.testing;
 
+import static no.unit.nva.RandomUserDataGenerator.uniqueInstitutionNumber;
 import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValuesIgnoringFields;
 import static no.unit.nva.testutils.RandomDataGenerator.randomBoolean;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomInstant;
-import static no.unit.nva.testutils.RandomDataGenerator.randomInteger;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -276,7 +276,7 @@ public final class CustomerDataGenerator {
   }
 
   public static URI randomCristinOrgId() {
-    return cristinOrgId(randomInteger() + ".0.0.0");
+    return cristinOrgId(uniqueInstitutionNumber() + ".0.0.0");
   }
 
   public static URI cristinOrgId(String organizationNumber) {

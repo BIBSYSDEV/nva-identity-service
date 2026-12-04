@@ -30,11 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
@@ -332,10 +329,12 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
     var failingService = new DynamoDBCustomerService(failingTable);
     var customer = newActiveCustomerDto();
     customer.setIdentifier(UUID.randomUUID());
+    when(failingTable.getItem(any(CustomerDao.class)))
+        .thenReturn(CustomerDao.fromCustomerDto(customer));
     var exception =
         assertThrows(
             RuntimeException.class,
-            () -> failingService.putCustomer(customer.getIdentifier(), customer, false));
+            () -> failingService.updateCustomer(customer.getIdentifier(), customer));
     assertEquals(expectedMessage, exception.getMessage());
   }
 
@@ -499,12 +498,13 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldNotCallUpdateCustomerWhenRemovingNotExistingChannelClaim()
-      throws NotFoundException, InputException {
-    var mockedService = mock(DynamoDBCustomerService.class);
-    mockedService.deleteChannelClaim(UUID.randomUUID());
+  void shouldNotUpdateAnyCustomerWhenRemovingNotExistingChannelClaim()
+      throws ConflictException, NotFoundException, InputException {
+    var customer = createCustomerWithChannelClaim(randomChannelClaimDto());
 
-    verify(mockedService, never()).putCustomer(any(), any(), eq(false));
+    service.deleteChannelClaim(UUID.randomUUID());
+
+    assertEquals(customer, service.getCustomer(customer.getIdentifier()));
   }
 
   @Test

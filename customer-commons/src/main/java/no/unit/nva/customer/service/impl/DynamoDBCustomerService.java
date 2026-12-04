@@ -106,30 +106,23 @@ public class DynamoDBCustomerService implements CustomerService {
   @Override
   public CustomerDto updateCustomer(UUID identifier, CustomerDto customer)
       throws InputException, NotFoundException {
-    return putCustomer(identifier, customer, true);
-  }
-
-  public CustomerDto putCustomer(
-      UUID identifier, CustomerDto customer, boolean shouldKeepStoredServiceFields)
-      throws NotFoundException, InputException {
     validateIdentifier(identifier, customer);
-    customer.setModifiedDate(Instant.now().toString());
-    if (shouldKeepStoredServiceFields) {
-      var customerWithStoredServiceFields = keepStoredServiceFields(customer);
-      table.putItem(CustomerDao.fromCustomerDto(customerWithStoredServiceFields));
-    } else {
-      table.putItem(CustomerDao.fromCustomerDto(customer));
-    }
-    return getCustomer(identifier);
+    var storedCustomer = getCustomer(identifier);
+    var customerWithStoredChannelClaims =
+        customer.copy().withChannelClaims(storedCustomer.getChannelClaims()).build();
+    return storeUpdatedCustomer(customerWithStoredChannelClaims, storedCustomer);
   }
 
-  private CustomerDto keepStoredServiceFields(CustomerDto customer) throws NotFoundException {
-    var storedCustomer = getCustomer(customer.getIdentifier());
-    return customer
-        .copy()
-        .withCreatedDate(storedCustomer.getCreatedDate())
-        .withChannelClaims(storedCustomer.getChannelClaims())
-        .build();
+  private CustomerDto storeUpdatedCustomer(CustomerDto customer, CustomerDto storedCustomer)
+      throws NotFoundException {
+    var customerToStore =
+        customer
+            .copy()
+            .withCreatedDate(storedCustomer.getCreatedDate())
+            .withModifiedDate(Instant.now())
+            .build();
+    table.putItem(CustomerDao.fromCustomerDto(customerToStore));
+    return getCustomer(customer.getIdentifier());
   }
 
   @Override
@@ -153,7 +146,7 @@ public class DynamoDBCustomerService implements CustomerService {
     ChannelClaimValidator.validate(channelClaim);
     throwIfChannelIsAlreadyClaimed(channelClaim);
     var customer = getCustomer(customerIdentifier);
-    putCustomer(customerIdentifier, customer.addChannelClaim(channelClaim), false);
+    storeUpdatedCustomer(customer.addChannelClaim(channelClaim), customer);
   }
 
   private void throwIfChannelIsAlreadyClaimed(ChannelClaimDto channelClaim)
@@ -185,7 +178,7 @@ public class DynamoDBCustomerService implements CustomerService {
     if (channelClaimWithClaimer.isPresent()) {
       var customer = getCustomer(channelClaimWithClaimer.get().customerId());
       var updatedCustomer = customer.unclaimChannel(channelClaimWithClaimer.get().channelClaim());
-      putCustomer(customer.getIdentifier(), updatedCustomer, false);
+      storeUpdatedCustomer(updatedCustomer, customer);
     }
   }
 

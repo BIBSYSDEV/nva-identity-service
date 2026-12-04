@@ -1,14 +1,15 @@
 package no.unit.nva.useraccessservice.usercreation.person.cristin;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import static java.util.function.Function.identity;
 
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
@@ -33,6 +34,10 @@ final class CustomerOrganizations {
   private static final String SHARED_INSTITUTION_MESSAGE =
       "Customers {} and {} share Cristin institution {}, using {}";
   private static final char UNIT_SEPARATOR = '.';
+  private static final Comparator<CustomerDto> ESTABLISHED_FIRST =
+      Comparator.comparing(
+              CustomerOrganizations::createdDate, Comparator.nullsLast(Comparator.naturalOrder()))
+          .thenComparing(CustomerOrganizations::cristinIdText);
 
   private final CustomerService customerService;
   private final Clock clock;
@@ -57,13 +62,12 @@ final class CustomerOrganizations {
     var byInstitution =
         customerService.getCustomers().stream()
             .filter(CustomerDto::isActive)
-            .map(CustomerDto::getCristinId)
-            .filter(Objects::nonNull)
+            .filter(customer -> nonNull(customer.getCristinId()))
             .collect(
                 Collectors.toMap(
-                    CustomerOrganizations::institutionNumber,
+                    customer -> institutionNumber(customer.getCristinId()),
                     identity(),
-                    CustomerOrganizations::stableChoice));
+                    CustomerOrganizations::establishedChoice));
     return new Snapshot(byInstitution, clock.instant());
   }
 
@@ -78,22 +82,38 @@ final class CustomerOrganizations {
   }
 
   /**
-   * Two active customers should not share an institution. If they do, the lowest id wins, so that
-   * every login makes the same choice until someone fixes the customers.
+   * Two active customers should not share an institution. If they do, the one created first wins,
+   * so that a customer registered by mistake cannot take over an established one. A customer
+   * without a created date counts as the newest, and the lowest id settles a tie.
    */
-  private static URI stableChoice(URI first, URI second) {
-    var chosen = first.toString().compareTo(second.toString()) <= 0 ? first : second;
-    LOGGER.warn(SHARED_INSTITUTION_MESSAGE, first, second, institutionNumber(first), chosen);
+  private static CustomerDto establishedChoice(CustomerDto first, CustomerDto second) {
+    var chosen = ESTABLISHED_FIRST.compare(first, second) <= 0 ? first : second;
+    LOGGER.warn(
+        SHARED_INSTITUTION_MESSAGE,
+        first.getCristinId(),
+        second.getCristinId(),
+        institutionNumber(first.getCristinId()),
+        chosen.getCristinId());
     return chosen;
   }
 
-  record Snapshot(Map<String, URI> byInstitution, Instant readAt) {
+  private static Instant createdDate(CustomerDto customer) {
+    var createdDate = customer.getCreatedDate();
+    return isNull(createdDate) ? null : Instant.parse(createdDate);
+  }
+
+  private static String cristinIdText(CustomerDto customer) {
+    return customer.getCristinId().toString();
+  }
+
+  record Snapshot(Map<String, CustomerDto> byInstitution, Instant readAt) {
 
     Optional<URI> forInstitution(String institutionNumber) {
       if (isNull(institutionNumber)) {
         return Optional.empty();
       }
-      return Optional.ofNullable(byInstitution.get(institutionNumber));
+      return Optional.ofNullable(byInstitution.get(institutionNumber))
+          .map(CustomerDto::getCristinId);
     }
   }
 }

@@ -23,6 +23,7 @@ class CustomerOrganizationsTest {
 
   private static final String ORGANIZATIONS = "https://api.example.org/cristin/organization/";
   private static final URI UNIVERSITY_OF_OSLO = URI.create(ORGANIZATIONS + "185.90.0.0");
+  private static final URI ALSO_UNIVERSITY_OF_OSLO = URI.create(ORGANIZATIONS + "185.0.0.0");
   private static final URI UNIVERSITY_OF_BERGEN = URI.create(ORGANIZATIONS + "184.0.0.0");
   private static final URI SIKT = URI.create(ORGANIZATIONS + "20754.0.0.0");
   private static final Instant START = Instant.parse("2026-11-30T12:00:00Z");
@@ -98,14 +99,34 @@ class CustomerOrganizationsTest {
   }
 
   @Test
-  void shouldChooseTheLowestIdAndWarnWhenTwoCustomersShareAnInstitution() {
+  void shouldChooseTheCustomerCreatedFirstAndWarnWhenTwoCustomersShareAnInstitution() {
     var logRecorder = LogRecorder.forRoot(CustomerOrganizationsTest.class);
-    var alsoUniversityOfOslo = URI.create(ORGANIZATIONS + "185.0.0.0");
-    customersAre(UNIVERSITY_OF_OSLO, alsoUniversityOfOslo);
+    when(customerService.getCustomers())
+        .thenReturn(
+            List.of(
+                customerCreatedAt(ALSO_UNIVERSITY_OF_OSLO, START),
+                customerCreatedAt(UNIVERSITY_OF_OSLO, START.minus(Duration.ofDays(365)))));
+
+    assertThat(customerOrganizations.current().forInstitution("185")).contains(UNIVERSITY_OF_OSLO);
+    assertThat(logRecorder.asString()).contains("share Cristin institution 185");
+  }
+
+  @Test
+  void shouldLetACustomerWithoutCreatedDateLoseToOneWithIt() {
+    when(customerService.getCustomers())
+        .thenReturn(
+            List.of(
+                customer(ALSO_UNIVERSITY_OF_OSLO), customerCreatedAt(UNIVERSITY_OF_OSLO, START)));
+
+    assertThat(customerOrganizations.current().forInstitution("185")).contains(UNIVERSITY_OF_OSLO);
+  }
+
+  @Test
+  void shouldChooseTheLowestIdWhenNeitherSharingCustomerHasACreatedDate() {
+    customersAre(UNIVERSITY_OF_OSLO, ALSO_UNIVERSITY_OF_OSLO);
 
     assertThat(customerOrganizations.current().forInstitution("185"))
-        .contains(alsoUniversityOfOslo);
-    assertThat(logRecorder.asString()).contains("share Cristin institution 185");
+        .contains(ALSO_UNIVERSITY_OF_OSLO);
   }
 
   @Test
@@ -139,6 +160,10 @@ class CustomerOrganizationsTest {
 
   private static CustomerDto customer(URI organizationId) {
     return CustomerDto.builder().withCristinId(organizationId).build();
+  }
+
+  private static CustomerDto customerCreatedAt(URI organizationId, Instant createdDate) {
+    return CustomerDto.builder().withCristinId(organizationId).withCreatedDate(createdDate).build();
   }
 
   private static CustomerDto inactiveCustomer(URI organizationId) {

@@ -110,11 +110,11 @@ public class DynamoDBCustomerService implements CustomerService {
     var storedCustomer = getCustomer(identifier);
     var customerWithStoredChannelClaims =
         customer.copy().withChannelClaims(storedCustomer.getChannelClaims()).build();
-    return storeUpdatedCustomer(customerWithStoredChannelClaims, storedCustomer);
+    storeUpdatedCustomer(customerWithStoredChannelClaims, storedCustomer);
+    return getCustomer(identifier);
   }
 
-  private CustomerDto storeUpdatedCustomer(CustomerDto customer, CustomerDto storedCustomer)
-      throws NotFoundException {
+  private void storeUpdatedCustomer(CustomerDto customer, CustomerDto storedCustomer) {
     var customerToStore =
         customer
             .copy()
@@ -122,7 +122,6 @@ public class DynamoDBCustomerService implements CustomerService {
             .withModifiedDate(Instant.now())
             .build();
     table.putItem(CustomerDao.fromCustomerDto(customerToStore));
-    return getCustomer(customer.getIdentifier());
   }
 
   @Override
@@ -142,7 +141,7 @@ public class DynamoDBCustomerService implements CustomerService {
 
   @Override
   public void createChannelClaim(UUID customerIdentifier, ChannelClaimDto channelClaim)
-      throws NotFoundException, InputException, BadRequestException, ConflictException {
+      throws NotFoundException, BadRequestException, ConflictException {
     ChannelClaimValidator.validate(channelClaim);
     throwIfChannelIsAlreadyClaimed(channelClaim);
     var customer = getCustomer(customerIdentifier);
@@ -173,7 +172,7 @@ public class DynamoDBCustomerService implements CustomerService {
   }
 
   @Override
-  public void deleteChannelClaim(UUID identifier) throws NotFoundException, InputException {
+  public void deleteChannelClaim(UUID identifier) throws NotFoundException {
     var channelClaimWithClaimer = getChannelClaim(identifier);
     if (channelClaimWithClaimer.isPresent()) {
       var customer = getCustomer(channelClaimWithClaimer.get().customerId());

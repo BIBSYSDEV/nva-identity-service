@@ -369,7 +369,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
 
   @Test
   void shouldCreateChannelClaimForCustomer()
-      throws ConflictException, NotFoundException, InputException, BadRequestException {
+      throws ConflictException, NotFoundException, BadRequestException {
     var customer = createCustomerWithoutChannelClaim();
     var channelClaim = randomChannelClaimDto();
     service.createChannelClaim(customer.getIdentifier(), channelClaim);
@@ -486,8 +486,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldRemoveChannelClaimFromCustomer()
-      throws ConflictException, NotFoundException, InputException {
+  void shouldRemoveChannelClaimFromCustomer() throws ConflictException, NotFoundException {
     var channelClaim = randomChannelClaimDto();
     createCustomerWithChannelClaim(channelClaim);
 
@@ -499,7 +498,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
 
   @Test
   void shouldNotChangeCustomerWhenDeletingChannelClaimThatDoesNotExist()
-      throws ConflictException, NotFoundException, InputException {
+      throws ConflictException, NotFoundException {
     var customer = createCustomerWithChannelClaim(randomChannelClaimDto());
 
     service.deleteChannelClaim(UUID.randomUUID());

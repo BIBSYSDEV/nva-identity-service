@@ -155,6 +155,30 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
+  void shouldKeepStoredCreatedDateWhenUpdateLeavesItOut()
+      throws NotFoundException, InputException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var storedCreatedDate = createdCustomer.getCreatedDate();
+
+    createdCustomer.setCreatedDate(null);
+    var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
+
+    assertEquals(storedCreatedDate, updatedCustomer.getCreatedDate());
+  }
+
+  @Test
+  void shouldKeepStoredCreatedDateWhenUpdateSendsAnotherValue()
+      throws NotFoundException, InputException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var storedCreatedDate = createdCustomer.getCreatedDate();
+
+    createdCustomer.setCreatedDate(randomInstant().toString());
+    var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
+
+    assertEquals(storedCreatedDate, updatedCustomer.getCreatedDate());
+  }
+
+  @Test
   void updateExistingCustomerWithDifferentIdentifiersThrowsException()
       throws NotFoundException, ConflictException {
     var customer = newActiveCustomerDto();
@@ -393,9 +417,10 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   void shouldIgnoreChannelClaimsWhenUpdatingCustomer()
       throws ConflictException, NotFoundException, InputException {
     var customer = createCustomerWithoutChannelClaim();
-    customer.overwriteChannelClaims(randomChannelClaimDtos());
+    var customerWithChannelClaims = customer.overwriteChannelClaims(randomChannelClaimDtos());
 
-    var updatedCustomer = service.updateCustomer(customer.getIdentifier(), customer);
+    var updatedCustomer =
+        service.updateCustomer(customer.getIdentifier(), customerWithChannelClaims);
     assertTrue(updatedCustomer.getChannelClaims().isEmpty());
   }
 

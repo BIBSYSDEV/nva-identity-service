@@ -110,22 +110,26 @@ public class DynamoDBCustomerService implements CustomerService {
   }
 
   public CustomerDto putCustomer(
-      UUID identifier, CustomerDto customer, boolean shouldOverwriteChannelClaims)
+      UUID identifier, CustomerDto customer, boolean shouldKeepStoredServiceFields)
       throws NotFoundException, InputException {
     validateIdentifier(identifier, customer);
     customer.setModifiedDate(Instant.now().toString());
-    if (shouldOverwriteChannelClaims) {
-      var customerWithOverWrittenChannelClaims = overwriteChannelClaims(customer);
-      table.putItem(CustomerDao.fromCustomerDto(customerWithOverWrittenChannelClaims));
+    if (shouldKeepStoredServiceFields) {
+      var customerWithStoredServiceFields = keepStoredServiceFields(customer);
+      table.putItem(CustomerDao.fromCustomerDto(customerWithStoredServiceFields));
     } else {
       table.putItem(CustomerDao.fromCustomerDto(customer));
     }
     return getCustomer(identifier);
   }
 
-  private CustomerDto overwriteChannelClaims(CustomerDto customer) throws NotFoundException {
-    var existingChannelClaims = getCustomer(customer.getIdentifier()).getChannelClaims();
-    return customer.overwriteChannelClaims(existingChannelClaims);
+  private CustomerDto keepStoredServiceFields(CustomerDto customer) throws NotFoundException {
+    var storedCustomer = getCustomer(customer.getIdentifier());
+    return customer
+        .copy()
+        .withCreatedDate(storedCustomer.getCreatedDate())
+        .withChannelClaims(storedCustomer.getChannelClaims())
+        .build();
   }
 
   @Override

@@ -388,12 +388,19 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
-  void shouldCreateCustomerBesideCustomerWhoseCristinIdIsNotOrganizationId() {
-    var customerWithOldStyleId = newActiveCustomerDto();
-    customerWithOldStyleId.setCristinId(randomUri());
-    existingCustomer(customerWithOldStyleId);
+  void shouldRefuseToCreateCustomerWhoseCristinIdIsNotOrganizationId() {
+    var customer = newActiveCustomerDto();
+    customer.setCristinId(randomUri());
 
-    assertDoesNotThrow(() -> service.createCustomer(activeCustomerAt("185.90.0.0")));
+    assertThrows(IllegalArgumentException.class, () -> service.createCustomer(customer));
+  }
+
+  @Test
+  void shouldRefuseUpdateToCristinIdThatIsNotOrganizationId() {
+    var customer = existingCustomer(activeCustomerAt("185.90.0.0"));
+    customer.setCristinId(randomUri());
+
+    assertThrows(IllegalArgumentException.class, () -> update(customer));
   }
 
   @Test

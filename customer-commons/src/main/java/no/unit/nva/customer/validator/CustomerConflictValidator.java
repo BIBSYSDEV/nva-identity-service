@@ -1,11 +1,7 @@
 package no.unit.nva.customer.validator;
 
-import static java.util.Objects.nonNull;
-import static nva.commons.core.attempt.Try.attempt;
-
 import java.net.URI;
 import java.util.List;
-import java.util.Optional;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.identifiers.OrganizationIdentifier;
 import nva.commons.apigateway.exceptions.ConflictException;
@@ -18,19 +14,25 @@ public final class CustomerConflictValidator {
 
   private CustomerConflictValidator() {}
 
+  /**
+   * Checks a customer that is about to be stored against every other customer.
+   *
+   * @throws IllegalArgumentException when the customer, or another active customer, has a Cristin
+   *     id that is not a Cristin organization id
+   */
   public static void validate(CustomerDto customer, List<CustomerDto> otherCustomers)
       throws ConflictException {
+    var institutionNumber = institutionNumber(customer);
     refuseSameCristinId(customer.getCristinId(), otherCustomers);
     if (customer.isActive()) {
-      refuseSecondActiveCustomerAtInstitution(customer.getCristinId(), otherCustomers);
+      refuseSecondActiveCustomerAtInstitution(institutionNumber, otherCustomers);
     }
   }
 
   private static void refuseSameCristinId(URI cristinId, List<CustomerDto> otherCustomers)
       throws ConflictException {
     var isTaken =
-        nonNull(cristinId)
-            && otherCustomers.stream().map(CustomerDto::getCristinId).anyMatch(cristinId::equals);
+        otherCustomers.stream().map(CustomerDto::getCristinId).anyMatch(cristinId::equals);
     if (isTaken) {
       throw new ConflictException(
           String.format("Customer with Institution ID %s already exists.", cristinId));
@@ -38,27 +40,21 @@ public final class CustomerConflictValidator {
   }
 
   private static void refuseSecondActiveCustomerAtInstitution(
-      URI cristinId, List<CustomerDto> otherCustomers) throws ConflictException {
-    var institutionNumber = institutionNumber(cristinId);
+      String institutionNumber, List<CustomerDto> otherCustomers) throws ConflictException {
     var activeCustomer =
         otherCustomers.stream()
             .filter(CustomerDto::isActive)
-            .filter(other ->
-                institutionNumber.isPresent()
-                    && institutionNumber.equals(institutionNumber(other.getCristinId())))
+            .filter(other -> institutionNumber.equals(institutionNumber(other)))
             .findFirst();
     if (activeCustomer.isPresent()) {
       throw new ConflictException(
           String.format(
               "Cristin institution %s already has an active customer: %s",
-              institutionNumber.get(), activeCustomer.get().getId()));
+              institutionNumber, activeCustomer.get().getId()));
     }
   }
 
-  /** Empty when the id is missing or is not a Cristin organization id. */
-  private static Optional<String> institutionNumber(URI cristinId) {
-    return attempt(() -> OrganizationIdentifier.fromUri(cristinId))
-        .toOptional()
-        .map(OrganizationIdentifier::institutionNumber);
+  private static String institutionNumber(CustomerDto customer) {
+    return OrganizationIdentifier.fromUri(customer.getCristinId()).institutionNumber();
   }
 }

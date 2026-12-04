@@ -1,11 +1,13 @@
 package no.unit.nva.customer.validator;
 
 import static java.util.Objects.nonNull;
+import static nva.commons.core.attempt.Try.attempt;
 
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import no.unit.nva.customer.model.CustomerDto;
+import no.unit.nva.identifiers.OrganizationIdentifier;
 import nva.commons.apigateway.exceptions.ConflictException;
 
 /**
@@ -37,9 +39,14 @@ public final class CustomerConflictValidator {
 
   private static void refuseSecondActiveCustomerAtInstitution(
       URI cristinId, List<CustomerDto> otherCustomers) throws ConflictException {
-    var institutionNumber = CristinIdValidator.institutionNumber(cristinId);
+    var institutionNumber = institutionNumber(cristinId);
     var activeCustomer =
-        institutionNumber.flatMap(number -> findActiveCustomerAt(number, otherCustomers));
+        otherCustomers.stream()
+            .filter(CustomerDto::isActive)
+            .filter(other ->
+                institutionNumber.isPresent()
+                    && institutionNumber.equals(institutionNumber(other.getCristinId())))
+            .findFirst();
     if (activeCustomer.isPresent()) {
       throw new ConflictException(
           String.format(
@@ -48,17 +55,10 @@ public final class CustomerConflictValidator {
     }
   }
 
-  private static Optional<CustomerDto> findActiveCustomerAt(
-      String institutionNumber, List<CustomerDto> customers) {
-    return customers.stream()
-        .filter(CustomerDto::isActive)
-        .filter(customer -> isAtInstitution(customer, institutionNumber))
-        .findFirst();
-  }
-
-  private static boolean isAtInstitution(CustomerDto customer, String institutionNumber) {
-    return CristinIdValidator.institutionNumber(customer.getCristinId())
-        .filter(institutionNumber::equals)
-        .isPresent();
+  /** Empty when the id is missing or is not a Cristin organization id. */
+  private static Optional<String> institutionNumber(URI cristinId) {
+    return attempt(() -> OrganizationIdentifier.fromUri(cristinId))
+        .toOptional()
+        .map(OrganizationIdentifier::institutionNumber);
   }
 }

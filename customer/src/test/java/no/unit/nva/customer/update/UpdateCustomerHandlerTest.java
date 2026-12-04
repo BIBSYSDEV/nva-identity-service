@@ -1,10 +1,10 @@
 package no.unit.nva.customer.update;
 
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
+import static no.unit.nva.customer.CustomerHandler.INVALID_CRISTIN_ID;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.customer.update.UpdateCustomerHandler.IDENTIFIER;
-import static no.unit.nva.customer.validator.CristinIdValidator.INVALID_CRISTIN_ID_MESSAGE;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
@@ -144,7 +144,7 @@ public class UpdateCustomerHandlerTest {
     var response = sendRequest(request, Problem.class);
 
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
-    assertThat(response.getBody(), containsString(INVALID_CRISTIN_ID_MESSAGE));
+    assertThat(response.getBody(), containsString(INVALID_CRISTIN_ID));
     verify(customerServiceMock, never()).updateCustomer(any(UUID.class), any(CustomerDto.class));
   }
 

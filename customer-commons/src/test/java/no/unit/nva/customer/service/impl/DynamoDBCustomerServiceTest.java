@@ -453,10 +453,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldDeactivateCustomerThatSharesInstitutionWithActiveCustomer()
       throws NotFoundException, ConflictException, InputException {
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
-    var customer = service.createCustomer(inactiveCustomerAt("185.0.0.0"));
-    customer.setInactiveFrom(null);
-    service.putCustomer(customer.getIdentifier(), customer, false);
+    var customer = activeCustomerBesideActiveCustomerAtSameInstitution();
 
     customer.setInactiveFrom(Instant.now().minusSeconds(60L));
 
@@ -466,10 +463,7 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldRefuseUpdateThatKeepsCustomerActiveBesideActiveCustomerAtSameInstitution()
       throws NotFoundException, ConflictException, InputException {
-    service.createCustomer(activeCustomerAt("185.90.0.0"));
-    var customer = service.createCustomer(inactiveCustomerAt("185.0.0.0"));
-    customer.setInactiveFrom(null);
-    service.putCustomer(customer.getIdentifier(), customer, false);
+    var customer = activeCustomerBesideActiveCustomerAtSameInstitution();
 
     customer.setName(randomString());
 
@@ -641,9 +635,20 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   private CustomerDto inactiveCustomerAt(String organizationNumber) {
-    var customer = activeCustomerAt(organizationNumber);
-    customer.setInactiveFrom(Instant.now().minusSeconds(60L));
+    var customer = newInactiveCustomerDto();
+    customer.setCristinId(cristinOrgId(organizationNumber));
     return customer;
+  }
+
+  /**
+   * Stored with putCustomer, which checks nothing, since the service refuses to create the pair.
+   */
+  private CustomerDto activeCustomerBesideActiveCustomerAtSameInstitution()
+      throws NotFoundException, ConflictException, InputException {
+    service.createCustomer(activeCustomerAt("185.90.0.0"));
+    var customer = service.createCustomer(inactiveCustomerAt("185.0.0.0"));
+    customer.setInactiveFrom(null);
+    return service.putCustomer(customer.getIdentifier(), customer, false);
   }
 
   private CustomerDto newInactiveCustomerDto() {

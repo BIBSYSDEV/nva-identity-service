@@ -14,7 +14,6 @@ import no.unit.nva.customer.CustomerHandler;
 import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.CustomerService;
-import no.unit.nva.customer.validator.CristinIdValidator;
 import nva.commons.apigateway.MediaType;
 import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
@@ -59,7 +58,7 @@ public class UpdateCustomerHandler extends CustomerHandler<CustomerDto> {
     if (!isAuthorized(requestInfo)) {
       throw new ForbiddenException();
     }
-    CristinIdValidator.validate(customerDto.getCristinId());
+    validateCristinId(customerDto.getCristinId());
   }
 
   @Override

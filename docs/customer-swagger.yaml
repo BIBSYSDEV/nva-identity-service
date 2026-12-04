@@ -396,6 +396,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:
@@ -508,6 +517,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:
@@ -583,6 +601,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:

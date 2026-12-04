@@ -14,7 +14,6 @@ dependencies {
     implementation(nvaLibs.identifiers)
     implementation(project(':dynamo-client'))
     implementation(project(':json-config'))
-    testImplementation(nvaCatalog.assertj.core)
     testImplementation(nvaCatalog.hamcrest)
     testImplementation(nvaCatalog.jackson.core)
     testImplementation(nvaCatalog.jackson.databind)

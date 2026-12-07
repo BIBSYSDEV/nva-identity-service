@@ -77,6 +77,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:
@@ -276,6 +285,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:
@@ -494,6 +512,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when the customer already has vocabulary settings, another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:
@@ -569,6 +596,15 @@ paths:
               examples:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
+        "409":
+          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                ConflictExample:
+                  $ref: "#/components/examples/ConflictProblemExample"
         "502":
           description: Bad Gateway
           content:
@@ -1100,6 +1136,7 @@ components:
           description: >-
             The customer's Cristin organization, such as
             https://api.nva.unit.no/cristin/organization/185.90.0.0. Required on create and update.
+            A Cristin institution (the first of the four numbers) can have only one active customer.
         customerOf:
           type: string
           description: the application scope the customer is part of, default value is 'nva.unit.no'
@@ -1571,6 +1608,13 @@ components:
         status: 404
         title: Not Found
         detail: The requested resource was not found
+        instance: /path/to/resource
+    ConflictProblemExample:
+      value:
+        type: about:blank
+        status: 409
+        title: Conflict
+        detail: "Cristin institution 185 already has an active customer: https://api.nva.unit.no/customer/3fa85f64-5717-4562-b3fc-2c963f66afa6"
         instance: /path/to/resource
     InternalServerErrorProblemExample:
       value:

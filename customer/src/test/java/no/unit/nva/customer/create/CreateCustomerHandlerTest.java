@@ -5,6 +5,7 @@ import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.customer.CustomerHandler.INVALID_CRISTIN_ID;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_AND_FILES;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_ONLY;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.cristinOrgId;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomDoiAgent;
@@ -255,6 +256,20 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     var requestBody = CreateCustomerRequest.fromCustomerDto(validCustomerDto());
     executeRequest(requestBody, CustomerDto.class);
     var response = insertCustomerWithSameInstitutionId(requestBody);
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+  }
+
+  @Test
+  void shouldReturnConflictWhenInstitutionAlreadyHasActiveCustomer() throws IOException {
+    var customerAtTopUnit = validCustomerDto();
+    customerAtTopUnit.setCristinId(cristinOrgId("185.90.0.0"));
+    executeRequest(CreateCustomerRequest.fromCustomerDto(customerAtTopUnit), CustomerDto.class);
+    var customerAtOtherUnit = validCustomerDto();
+    customerAtOtherUnit.setCristinId(cristinOrgId("185.0.0.0"));
+
+    var response =
+        executeRequest(CreateCustomerRequest.fromCustomerDto(customerAtOtherUnit), Problem.class);
+
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
   }
 

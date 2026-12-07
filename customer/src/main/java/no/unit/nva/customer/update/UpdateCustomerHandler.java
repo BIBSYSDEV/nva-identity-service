@@ -17,6 +17,7 @@ import no.unit.nva.customer.service.CustomerService;
 import nva.commons.apigateway.MediaType;
 import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
+import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.ForbiddenException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.Environment;
@@ -62,7 +63,7 @@ public class UpdateCustomerHandler extends CustomerHandler<CustomerDto> {
 
   @Override
   protected CustomerDto processInput(CustomerDto input, RequestInfo requestInfo, Context context)
-      throws InputException, NotFoundException, ForbiddenException {
+      throws InputException, NotFoundException, ConflictException {
 
     UUID identifier = getIdentifier(requestInfo);
     return customerService.updateCustomer(identifier, input);

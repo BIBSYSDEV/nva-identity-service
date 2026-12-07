@@ -1097,6 +1097,9 @@ components:
         cristinId:
           type: string
           format: uri
+          description: >-
+            The customer's Cristin organization, such as
+            https://api.nva.unit.no/cristin/organization/185.90.0.0. Required on create and update.
         customerOf:
           type: string
           description: the application scope the customer is part of, default value is 'nva.unit.no'
@@ -1408,7 +1411,7 @@ components:
         cname: "arkiv.unirein.no"
         institutionDns: "unirein.no"
         feideOrganizationId: "111111111"
-        cristinId: "https://api.cristin.no/v2/institutions/11110"
+        cristinId: "https://api.nva.unit.no/cristin/organization/185.90.0.0"
         customerOf: "nva.unit.no"
         vocabularies:
           - id: "https://example.org/example#"

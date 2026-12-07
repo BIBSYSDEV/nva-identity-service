@@ -52,7 +52,7 @@ test {
     environment "API_DOMAIN", "localhost" //necessary to be localhost because of wiremock
     environment "BASE_PATH", "users-roles"
     environment "CUSTOMERS_TABLE_NAME", "CustomersTable"
-    environment "SIKT_CRISTIN_ID", "https://example.org/sikt/cristin/id"
+    environment "SIKT_CRISTIN_ID", "https://localhost/cristin/organization/20754.0.0.0"
     environment "ID_NAMESPACE", "https://www.example.org/namespace/"
     environment "CRISTIN_API_URL", "https://cristin.no"
     environment "EXTERNAL_USER_POOL_ID", "1"

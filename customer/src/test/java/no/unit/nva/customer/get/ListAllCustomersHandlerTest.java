@@ -2,6 +2,7 @@ package no.unit.nva.customer.get;
 
 import static java.util.Collections.singletonList;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
@@ -97,7 +98,7 @@ class ListAllCustomersHandlerTest extends LocalCustomerServiceDatabase {
     var customer =
         CustomerDto.builder()
             .withDisplayName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomElement(ApplicationDomain.values()))
             .build();
     customerService.createCustomer(customer);
@@ -205,7 +206,7 @@ class ListAllCustomersHandlerTest extends LocalCustomerServiceDatabase {
     var customer =
         CustomerDto.builder()
             .withDisplayName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomElement(ApplicationDomain.values()))
             .withRightsRetentionStrategy(rightsRetentionStrategy)
             .build();
@@ -217,7 +218,7 @@ class ListAllCustomersHandlerTest extends LocalCustomerServiceDatabase {
     var customer =
         CustomerDto.builder()
             .withDisplayName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomElement(ApplicationDomain.values()))
             .withDoiAgent(createDoiAgent(doiPrefix))
             .build();
@@ -229,7 +230,7 @@ class ListAllCustomersHandlerTest extends LocalCustomerServiceDatabase {
     var customer =
         CustomerDto.builder()
             .withDisplayName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomElement(ApplicationDomain.values()))
             .withServiceCenter(new ServiceCenter(serviceCenterUri, name))
             .build();

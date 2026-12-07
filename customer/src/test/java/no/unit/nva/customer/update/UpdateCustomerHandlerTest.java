@@ -1,6 +1,7 @@
 package no.unit.nva.customer.update;
 
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.customer.update.UpdateCustomerHandler.IDENTIFIER;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
@@ -119,6 +120,7 @@ public class UpdateCustomerHandlerTest {
     return CustomerDto.builder()
         .withIdentifier(uuid)
         .withName("New Customer")
+        .withCristinId(randomCristinOrgId())
         .withCustomerOf(randomElement(ApplicationDomain.values()))
         .build();
   }

@@ -1,5 +1,6 @@
 package no.unit.nva.customer.testing;
 
+import static no.unit.nva.RandomUserDataGenerator.uniqueInstitutionNumber;
 import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValuesIgnoringFields;
 import static no.unit.nva.testutils.RandomDataGenerator.randomBoolean;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import no.unit.nva.RandomUserDataGenerator;
 import no.unit.nva.customer.model.ApplicationDomain;
 import no.unit.nva.customer.model.CustomerDao;
 import no.unit.nva.customer.model.CustomerDao.RightsRetentionStrategyDao;
@@ -43,8 +45,6 @@ import nva.commons.core.paths.UriWrapper;
 @SuppressWarnings("PMD.CouplingBetweenObjects")
 public final class CustomerDataGenerator {
 
-  private static final String API_DOMAIN = new Environment().readEnv("API_DOMAIN");
-  private static final String CRISTIN_PATH = "/cristin/organization";
   private static final String SERIAL_PUBLICATION = "serial-publication";
   private static final String PUBLISHER = "publisher";
   private static final List<String> CHANNEL_TYPES = List.of(SERIAL_PUBLICATION, PUBLISHER);
@@ -58,7 +58,7 @@ public final class CustomerDataGenerator {
     CustomerDto customer =
         CustomerDto.builder()
             .withName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomApplicationDomain())
             .withFeideOrganizationDomain(randomString())
             .withModifiedDate(randomInstant())
@@ -240,7 +240,7 @@ public final class CustomerDataGenerator {
             .withName(randomString())
             .withModifiedDate(randomInstant())
             .withShortName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomApplicationDomainUri())
             .withVocabularySettings(Set.of(vocabulary))
             .withInstitutionDns(randomString())
@@ -275,10 +275,11 @@ public final class CustomerDataGenerator {
   }
 
   public static URI randomCristinOrgId() {
-    return new UriWrapper("https", API_DOMAIN)
-        .addChild(CRISTIN_PATH)
-        .addChild(randomString())
-        .getUri();
+    return cristinOrgId(uniqueInstitutionNumber() + ".0.0.0");
+  }
+
+  public static URI cristinOrgId(String organizationNumber) {
+    return RandomUserDataGenerator.cristinOrgId(organizationNumber);
   }
 
   public static List<VocabularyDto> randomVocabularies() {

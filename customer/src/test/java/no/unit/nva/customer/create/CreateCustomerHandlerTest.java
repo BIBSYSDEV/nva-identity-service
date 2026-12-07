@@ -5,6 +5,7 @@ import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_AND_FILES;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_ONLY;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomDoiAgent;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomRightsRetentionStrategy;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
@@ -106,10 +107,12 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     return GatewayResponse.fromOutputStream(outputSteam, responseType);
   }
 
+  private CustomerDto.Builder newCustomer() {
+    return CustomerDto.builder().withName("New Customer").withCristinId(randomCristinOrgId());
+  }
+
   private CustomerDto validCustomerDto() {
-    return CustomerDto.builder()
-        .withName("New Customer")
-        .withCristinId(randomUri())
+    return newCustomer()
         .withVocabularies(Collections.emptySet())
         .withCustomerOf(randomElement(ApplicationDomain.values()))
         .withDoiAgent(randomDoiAgent(randomString()))
@@ -161,8 +164,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldReturnInactiveFromWhenValueIsSet() throws BadRequestException, IOException {
     var inactiveFrom = Instant.now();
-    var customerDto =
-        CustomerDto.builder().withName("New Customer").withInactiveFrom(inactiveFrom).build();
+    var customerDto = newCustomer().withInactiveFrom(inactiveFrom).build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
     var response = executeRequest(requestBody, CustomerDto.class);
     var actualResponseBody = CustomerDto.fromJson(response.getBody());
@@ -173,8 +175,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldReturnPublicationWorkflowWhenValueIsSet() throws BadRequestException, IOException {
     var customerDto =
-        CustomerDto.builder()
-            .withName("New Customer")
+        newCustomer()
             .withVocabularies(Collections.emptySet())
             .withPublicationWorkflow(REGISTRATOR_PUBLISHES_METADATA_ONLY)
             .withCustomerOf(randomElement(ApplicationDomain.values()))
@@ -190,8 +191,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldReturnPublicationWorkflowErrorWhenValueIsWrong() throws IOException {
     var customerDto =
-        CustomerDto.builder()
-            .withName("New Customer")
+        newCustomer()
             .withVocabularies(Collections.emptySet())
             .withPublicationWorkflow(REGISTRATOR_PUBLISHES_METADATA_ONLY)
             .build();
@@ -206,8 +206,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @Test
   void shouldReturnServiceCenterUriWhenValueIsSet() throws BadRequestException, IOException {
     var customerDto =
-        CustomerDto.builder()
-            .withName("New Customer")
+        newCustomer()
             .withServiceCenter(new ServiceCenter(testServiceCenterUri, randomString()))
             .build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
@@ -219,8 +218,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
 
   @Test
   void shouldReturnGeneralSupportEnabledWhenValueIsSet() throws BadRequestException, IOException {
-    var customerDto =
-        CustomerDto.builder().withName("New Customer").withGeneralSupportEnabled(true).build();
+    var customerDto = newCustomer().withGeneralSupportEnabled(true).build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
     var response = executeRequest(requestBody, CustomerDto.class);
     var actualResponseBody = CustomerDto.fromJson(response.getBody());
@@ -282,11 +280,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   void shouldReturnPublicationInstanceTypesWhenValueIsSet()
       throws BadRequestException, IOException {
     var randomAllowFileUploadFor = randomAllowFileUploadForTypes();
-    var customerDto =
-        CustomerDto.builder()
-            .withName("New Customer")
-            .withAllowFileUploadForTypes(randomAllowFileUploadFor)
-            .build();
+    var customerDto = newCustomer().withAllowFileUploadForTypes(randomAllowFileUploadFor).build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
     var response = executeRequest(requestBody, CustomerDto.class);
     var actualResponseBody = CustomerDto.fromJson(response.getBody());
@@ -303,11 +297,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   void shouldReturnAllPublicationInstanceTypesWhenAllowFileUploadForTypesIsNullOrEmpty(
       Set<PublicationInstanceTypes> allowFileUploadForTypes)
       throws BadRequestException, IOException {
-    var customerDto =
-        CustomerDto.builder()
-            .withName("New Customer")
-            .withAllowFileUploadForTypes(allowFileUploadForTypes)
-            .build();
+    var customerDto = newCustomer().withAllowFileUploadForTypes(allowFileUploadForTypes).build();
     var requestBody = CreateCustomerRequest.fromCustomerDto(customerDto);
     var response = executeRequest(requestBody, CustomerDto.class);
     var actualResponseBody = CustomerDto.fromJson(response.getBody());
@@ -320,10 +310,7 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @Test
   void dtoSerializesToJsonAndBack() throws BadRequestException {
     var customerDto =
-        CustomerDto.builder()
-            .withName("New Customer")
-            .withAllowFileUploadForTypes(randomAllowFileUploadForTypes())
-            .build();
+        newCustomer().withAllowFileUploadForTypes(randomAllowFileUploadForTypes()).build();
 
     var json = customerDto.toString();
     var deserialized = CustomerDto.fromJson(json);

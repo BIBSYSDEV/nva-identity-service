@@ -9,8 +9,10 @@ dependencies {
     api(project(':user-access-public-model'))
     api(project(':user-access-service'))
     implementation(nvaCatalog.aws.sdk2.dynamodblocal)
+    implementation(nvaCatalog.datafaker)
     implementation(nvaCatalog.hamcrest)
     implementation(nvaLibs.core)
+    implementation(nvaLibs.identifiers)
     implementation(nvaLibs.testutils)
     implementation(project(':user-access-commons'))
 }

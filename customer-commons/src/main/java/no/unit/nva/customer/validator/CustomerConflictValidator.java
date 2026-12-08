@@ -16,7 +16,7 @@ public final class CustomerConflictValidator {
 
   public static final String CUSTOMER_ALREADY_EXISTS_MESSAGE =
       "Customer already exists for this institution";
-  private static final Logger logger = LoggerFactory.getLogger(CustomerConflictValidator.class);
+  private static final Logger LOGGER = LoggerFactory.getLogger(CustomerConflictValidator.class);
 
   private CustomerConflictValidator() {}
 
@@ -40,7 +40,7 @@ public final class CustomerConflictValidator {
     var isTaken =
         otherCustomers.stream().map(CustomerDto::getCristinId).anyMatch(cristinId::equals);
     if (isTaken) {
-      logger.error("Customer with Institution ID {} already exists.", cristinId);
+      LOGGER.error("Customer with Institution ID {} already exists.", cristinId);
       throw new ConflictException(CUSTOMER_ALREADY_EXISTS_MESSAGE);
     }
   }
@@ -53,7 +53,7 @@ public final class CustomerConflictValidator {
             .filter(other -> institutionNumber.equals(institutionNumber(other)))
             .findFirst();
     if (activeCustomer.isPresent()) {
-      logger.error(
+      LOGGER.error(
           "Cristin institution {} already has an active customer: {}",
           institutionNumber,
           activeCustomer.get().getId());

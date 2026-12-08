@@ -103,10 +103,6 @@ public class CustomerDto {
     return this.copy().withChannelClaims(getChannelClaims()).build();
   }
 
-  public CustomerDto overwriteChannelClaims(Collection<ChannelClaimDto> channelClaims) {
-    return this.copy().withChannelClaims(channelClaims).build();
-  }
-
   public static CustomerDto fromJson(String json) throws BadRequestException {
     return attempt(() -> JsonConfig.readValue(json, CustomerDto.class))
         .orElseThrow(

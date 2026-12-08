@@ -215,7 +215,7 @@ class IdentityServiceInitHandlerTest {
     var response = GatewayResponse.fromOutputStream(secondOutput, RoleList.class);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_OK)));
     Assertions.assertThat(logRecorder.messages())
-        .anyMatch(message -> message.contains(CUSTOMER_ALREADY_EXISTS_MESSAGE));
+        .anyMatch(message -> message.contains(CUSTOMER_ALREADY_EXISTS_MESSAGE + ". "));
   }
 
   @Test

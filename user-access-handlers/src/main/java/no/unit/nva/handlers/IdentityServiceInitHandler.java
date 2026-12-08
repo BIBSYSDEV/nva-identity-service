@@ -130,7 +130,7 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
       return customerService.createCustomer(customer);
     } catch (ConflictException conflict) {
       logger.info(
-          "Customer not created: {} Fetching customer by org domain: {}",
+          "Customer not created: {}. Fetching customer by org domain: {}",
           conflict.getMessage(),
           SIKT_NO);
       return customerService.getCustomerByOrgDomain(SIKT_NO);

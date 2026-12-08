@@ -136,11 +136,11 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   @Test
   void updateExistingCustomerChangesModifiedDate()
       throws NotFoundException, InputException, ConflictException {
-    var customer = newActiveCustomerDto();
-    var createdCustomer = service.createCustomer(customer);
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
 
     var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
-    assertNotEquals(customer.getModifiedDate(), updatedCustomer.getModifiedDate());
+
+    assertNotEquals(createdCustomer.getModifiedDate(), updatedCustomer.getModifiedDate());
   }
 
   @Test

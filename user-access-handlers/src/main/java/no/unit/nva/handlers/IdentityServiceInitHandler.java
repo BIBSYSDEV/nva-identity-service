@@ -67,7 +67,8 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
   }
 
   @Override
-  protected RoleList processInput(Void input, RequestInfo requestInfo, Context context) {
+  protected RoleList processInput(Void input, RequestInfo requestInfo, Context context)
+      throws NotFoundException {
     var defaultRoles =
         roleSource.roles().stream()
             .map(attempt(this::addOrUpdateRole))
@@ -111,7 +112,7 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
         .orElseThrow();
   }
 
-  private CustomerDto createDefaultCustomer() {
+  private CustomerDto createDefaultCustomer() throws NotFoundException {
     logger.info("Attempting to create default customer...");
     var customer =
         CustomerDto.builder()
@@ -124,16 +125,16 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
             .withCustomerOf(ApplicationDomain.NVA)
             .build();
 
-    return attempt(
-            () -> {
-              logger.info("Creating customer...");
-              return customerService.createCustomer(customer);
-            })
-        .or(() -> {
-          logger.info("Customer already exists. Fetching customer by org domain: {}", SIKT_NO);
-          return customerService.getCustomerByOrgDomain(SIKT_NO);
-        })
-        .orElseThrow();
+    try {
+      logger.info("Creating customer...");
+      return customerService.createCustomer(customer);
+    } catch (ConflictException conflict) {
+      logger.info(
+          "Customer not created: {} Fetching customer by org domain: {}",
+          conflict.getMessage(),
+          SIKT_NO);
+      return customerService.getCustomerByOrgDomain(SIKT_NO);
+    }
   }
 
   @Override

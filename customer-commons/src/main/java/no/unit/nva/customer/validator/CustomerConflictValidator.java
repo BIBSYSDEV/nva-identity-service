@@ -5,12 +5,18 @@ import java.util.List;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.identifiers.OrganizationIdentifier;
 import nva.commons.apigateway.exceptions.ConflictException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Refuses a Cristin id that another customer has, and a second active customer at a Cristin
  * institution, since logins match people to customers by institution.
  */
 public final class CustomerConflictValidator {
+
+  public static final String CUSTOMER_ALREADY_EXISTS_MESSAGE =
+      "Customer already exists for this institution";
+  private static final Logger logger = LoggerFactory.getLogger(CustomerConflictValidator.class);
 
   private CustomerConflictValidator() {}
 
@@ -34,8 +40,8 @@ public final class CustomerConflictValidator {
     var isTaken =
         otherCustomers.stream().map(CustomerDto::getCristinId).anyMatch(cristinId::equals);
     if (isTaken) {
-      throw new ConflictException(
-          String.format("Customer with Institution ID %s already exists.", cristinId));
+      logger.error("Customer with Institution ID {} already exists.", cristinId);
+      throw new ConflictException(CUSTOMER_ALREADY_EXISTS_MESSAGE);
     }
   }
 
@@ -47,10 +53,11 @@ public final class CustomerConflictValidator {
             .filter(other -> institutionNumber.equals(institutionNumber(other)))
             .findFirst();
     if (activeCustomer.isPresent()) {
-      throw new ConflictException(
-          String.format(
-              "Cristin institution %s already has an active customer: %s",
-              institutionNumber, activeCustomer.get().getId()));
+      logger.error(
+          "Cristin institution {} already has an active customer: {}",
+          institutionNumber,
+          activeCustomer.get().getId());
+      throw new ConflictException(CUSTOMER_ALREADY_EXISTS_MESSAGE);
     }
   }
 

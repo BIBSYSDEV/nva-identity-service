@@ -78,7 +78,7 @@ paths:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
         "409":
-          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          description: Conflict
           content:
             application/problem+json:
               schema:
@@ -286,7 +286,7 @@ paths:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
         "409":
-          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          description: Conflict
           content:
             application/problem+json:
               schema:
@@ -513,7 +513,7 @@ paths:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
         "409":
-          description: Conflict, when the customer already has vocabulary settings, another customer has the Cristin id, or another active customer has the Cristin institution
+          description: Conflict
           content:
             application/problem+json:
               schema:
@@ -597,7 +597,7 @@ paths:
                 BadRequestExample:
                   $ref: "#/components/examples/BadRequestProblemExample"
         "409":
-          description: Conflict, when another customer has the Cristin id, or another active customer has the Cristin institution
+          description: Conflict
           content:
             application/problem+json:
               schema:
@@ -1614,7 +1614,7 @@ components:
         type: about:blank
         status: 409
         title: Conflict
-        detail: "Cristin institution 185 already has an active customer: https://api.nva.unit.no/customer/3fa85f64-5717-4562-b3fc-2c963f66afa6"
+        detail: The request conflicts with the current state of the resource
         instance: /path/to/resource
     InternalServerErrorProblemExample:
       value:

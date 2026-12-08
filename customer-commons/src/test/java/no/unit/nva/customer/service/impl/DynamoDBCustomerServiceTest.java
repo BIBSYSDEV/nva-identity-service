@@ -13,6 +13,7 @@ import static no.unit.nva.customer.testing.CustomerDataGenerator.randomDoiAgent;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomPublicationWorkflow;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomRightsRetentionStrategy;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomSector;
+import static no.unit.nva.customer.validator.CustomerConflictValidator.CUSTOMER_ALREADY_EXISTS_MESSAGE;
 import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValuesIgnoringFields;
 import static no.unit.nva.testutils.RandomDataGenerator.randomBoolean;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
@@ -405,14 +406,12 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
 
   @Test
   void shouldRefuseActiveCustomerAtInstitutionThatHasActiveCustomer() {
-    var existingCustomer = existingCustomer(activeCustomerAt("185.90.0.0"));
+    existingCustomer(activeCustomerAt("185.90.0.0"));
     var customerAtOtherUnit = activeCustomerAt("185.0.0.0");
 
     var exception =
         assertThrows(ConflictException.class, () -> service.createCustomer(customerAtOtherUnit));
-    assertThat(exception.getMessage(), Matchers.containsString("185"));
-    assertThat(
-        exception.getMessage(), Matchers.containsString(existingCustomer.getId().toString()));
+    assertEquals(CUSTOMER_ALREADY_EXISTS_MESSAGE, exception.getMessage());
   }
 
   @Test

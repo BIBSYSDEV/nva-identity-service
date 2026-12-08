@@ -1,5 +1,6 @@
 package no.unit.nva.handlers;
 
+import static no.unit.nva.customer.validator.CustomerConflictValidator.CUSTOMER_ALREADY_EXISTS_MESSAGE;
 import static no.unit.nva.handlers.IdentityServiceInitHandler.SIKT_ACTING_USER;
 import static no.unit.nva.handlers.IdentityServiceInitHandler.SIKT_CRISTIN_ID;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
@@ -202,7 +203,7 @@ class IdentityServiceInitHandlerTest {
 
   @Test
   void shouldUseExistingSiktCustomerAndLogWhyItWasNotCreated() throws IOException {
-    var logRecorder = LogRecorder.forRoot(IdentityServiceInitHandlerTest.class);
+    var logRecorder = LogRecorder.forClass(IdentityServiceInitHandler.class);
     var handler =
         new IdentityServiceInitHandler(
             identityService, customerService, ROLE_SOURCE, new Environment());
@@ -214,7 +215,7 @@ class IdentityServiceInitHandlerTest {
     var response = GatewayResponse.fromOutputStream(secondOutput, RoleList.class);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_OK)));
     Assertions.assertThat(logRecorder.messages())
-        .anyMatch(message -> message.contains(SIKT_CRISTIN_ID.toString()));
+        .anyMatch(message -> message.contains(CUSTOMER_ALREADY_EXISTS_MESSAGE));
   }
 
   @Test

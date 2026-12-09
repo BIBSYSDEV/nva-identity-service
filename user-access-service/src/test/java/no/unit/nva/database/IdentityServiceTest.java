@@ -343,11 +343,11 @@ class IdentityServiceTest extends LocalIdentityService {
 
     var returnedUser = identityService.updateUser(existingUser);
 
-    assertThat(returnedUser, is(equalTo(identityService.getUser(existingUser))));
+    Assertions.assertThat(returnedUser).isEqualTo(identityService.getUser(existingUser));
   }
 
   @Test
-  void shouldReadAnEntryWithoutRolesOnceWhenUpdatingIt() throws Exception {
+  void shouldNotReadTheEntryBackAfterUpdatingIt() throws Exception {
     var existingUser = createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, null);
     var countingClient = spy(localDynamo);
 

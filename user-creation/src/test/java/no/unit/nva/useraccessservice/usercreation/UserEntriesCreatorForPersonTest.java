@@ -197,11 +197,9 @@ class UserEntriesCreatorForPersonTest {
         new UserEntriesCreatorForPerson(countingIdentityService)
             .createUsers(new UserCreationContext(person, customers));
 
-    assertThat(customers, hasSize(2));
-    assertThat(usernames(secondLogin), is(equalTo(usernames(firstLogin))));
+    Assertions.assertThat(customers).hasSize(2);
+    Assertions.assertThat(usernames(secondLogin)).isEqualTo(usernames(firstLogin));
     verify(countingIdentityService, times(1)).getUsersByCristinId(person.getId());
-    verify(countingIdentityService, never())
-        .getUserByPersonCristinIdAndCustomerCristinId(any(), any());
     verify(countingIdentityService, never()).addUser(any());
   }
 

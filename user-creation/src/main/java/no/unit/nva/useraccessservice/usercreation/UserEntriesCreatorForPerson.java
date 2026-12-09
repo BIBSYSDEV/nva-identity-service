@@ -80,7 +80,6 @@ public class UserEntriesCreatorForPerson {
   /** The person's entries from one index query, by the customer's Cristin ID. */
   private Map<URI, UserDto> existingEntriesByCustomer(Person person) {
     return identityService.getUsersByCristinId(person.getId()).stream()
-        .filter(entry -> nonNull(entry.getInstitutionCristinId()))
         .collect(
             Collectors.toMap(
                 UserDto::getInstitutionCristinId,

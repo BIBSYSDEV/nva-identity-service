@@ -138,7 +138,7 @@ class CustomerOrganizationsTest {
     var customers = customerOrganizations.current();
 
     assertThat(customers.forInstitution("184")).contains(UNIVERSITY_OF_BERGEN);
-    assertThat(logRecorder.asString()).contains(idWithoutPath.toString(), "not an organization id");
+    assertThat(logRecorder.asString()).contains(idWithoutPath.toString(), "not an organization ID");
   }
 
   @Test

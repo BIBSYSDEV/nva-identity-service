@@ -432,9 +432,9 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   /**
-   * Only an affiliation at a customer counts, under the customer's own organization id. Matching on
+   * Only an affiliation at a customer counts, under the customer's own organization ID. Matching on
    * the institution number, with no call to Cristin, also keeps an affiliation at a discontinued
-   * institution from counting at the institution Cristin redirects it to (NP-51008).
+   * institution from counting at the institution Cristin redirects it to.
    */
   private Optional<Map.Entry<URI, URI>> collectAffiliation(
       CustomerOrganizations.Snapshot customers, CristinAffiliation cristinAffiliation) {

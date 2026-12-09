@@ -22,8 +22,8 @@ import org.slf4j.LoggerFactory;
  * list kept in memory.
  *
  * <ul>
- *   <li>The number is the first part of the customer's Cristin id, as 185 in {@code 185.90.0.0}.
- *   <li>It answers with the customer's own id, since a top unit need not end in {@code .0.0.0}.
+ *   <li>The number is the first part of the customer's Cristin ID, as 185 in {@code 185.90.0.0}.
+ *   <li>It answers with the customer's own ID, since a top unit need not end in {@code .0.0.0}.
  *   <li>The list is read on first use and again once it is older than the max age.
  * </ul>
  */
@@ -33,7 +33,7 @@ final class CustomerOrganizations {
   private static final String SHARED_INSTITUTION_MESSAGE =
       "Customers {} and {} share Cristin institution {}, using {}";
   private static final String INVALID_CRISTIN_ID_MESSAGE =
-      "Customer {} has Cristin id {}, which is not an organization id; leaving it out";
+      "Customer {} has Cristin ID {}, which is not an organization ID; leaving it out";
   private static final Comparator<CustomerDto> ESTABLISHED_FIRST =
       Comparator.comparing(
               CustomerOrganizations::createdDate, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -76,7 +76,7 @@ final class CustomerOrganizations {
     return Duration.between(readSnapshot.readAt(), clock.instant()).compareTo(maxAge) > 0;
   }
 
-  /** Empty, with a warning, for a customer whose Cristin id is not an organization id. */
+  /** Empty, with a warning, for a customer whose Cristin ID is not an organization ID. */
   private static Optional<String> institutionNumber(CustomerDto customer) {
     return attempt(() -> institutionNumber(customer.getCristinId()))
         .toOptional(failure ->
@@ -90,7 +90,7 @@ final class CustomerOrganizations {
   /**
    * Two active customers should not share an institution. If they do, the one created first wins,
    * so that a customer registered by mistake cannot take over an established one. A customer
-   * without a created date counts as the newest, and the lowest id settles a tie.
+   * without a created date counts as the newest, and the lowest ID settles a tie.
    */
   private static CustomerDto establishedChoice(CustomerDto first, CustomerDto second) {
     var chosen = ESTABLISHED_FIRST.compare(first, second) <= 0 ? first : second;

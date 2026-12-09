@@ -88,7 +88,7 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
   }
 
   /**
-   * Like the University of Oslo, whose top unit is 185.90.0.0: every id after the person lookup
+   * Like the University of Oslo, whose top unit is 185.90.0.0: every ID after the person lookup
    * must be the customer's own, never one built as institution.0.0.0.
    */
   @Test

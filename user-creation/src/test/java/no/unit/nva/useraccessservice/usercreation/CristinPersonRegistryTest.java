@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static no.unit.nva.RandomUserDataGenerator.uniqueInstitutionNumber;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_VALUE;
 import static no.unit.nva.useraccessservice.userceation.testing.cristin.RandomNin.randomNin;
@@ -321,7 +322,8 @@ class CristinPersonRegistryTest {
       throws Exception {
     var customerAtAnotherInstitution =
         CustomerDto.builder()
-            .withCristinId(mockPersonRegistry.getCristinIdForUnit(randomString() + ".0.0.0"))
+            .withCristinId(
+                mockPersonRegistry.getCristinIdForUnit(uniqueInstitutionNumber() + ".0.0.0"))
             .build();
     customerService.createCustomer(customerAtAnotherInstitution);
     var person = mockPersonRegistry.personWithExactlyOneActiveEmployment();

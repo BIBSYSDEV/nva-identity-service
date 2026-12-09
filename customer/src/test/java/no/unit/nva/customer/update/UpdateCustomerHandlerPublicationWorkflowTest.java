@@ -3,6 +3,7 @@ package no.unit.nva.customer.update;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_AND_FILES;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_ONLY;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.customer.update.UpdateCustomerHandler.IDENTIFIER;
 import static no.unit.nva.testutils.HandlerRequestBuilder.SCOPE_CLAIM;
@@ -129,6 +130,7 @@ public class UpdateCustomerHandlerPublicationWorkflowTest extends LocalCustomerS
     return CustomerDto.builder()
         .withIdentifier(uuid)
         .withName("New Customer")
+        .withCristinId(randomCristinOrgId())
         .withCreatedDate(NOW)
         .withModifiedDate(NOW)
         .withPublicationWorkflow(REGISTRATOR_PUBLISHES_METADATA_AND_FILES)

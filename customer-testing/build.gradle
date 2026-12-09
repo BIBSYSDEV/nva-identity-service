@@ -10,4 +10,5 @@ dependencies {
     implementation(nvaCatalog.hamcrest)
     implementation(nvaLibs.core)
     implementation(nvaLibs.testutils)
+    implementation(project(":user-access-testing"))
 }

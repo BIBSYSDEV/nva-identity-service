@@ -5,6 +5,7 @@ import static no.unit.nva.customer.testing.CustomerDataGenerator.randomChannelCl
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomChannelClaimDtos;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomChannelConstraintDto;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomChannelOfType;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
@@ -151,7 +152,7 @@ class ListAllChannelClaimsHandlerTest extends LocalCustomerServiceDatabase {
     var customer =
         CustomerDto.builder()
             .withDisplayName(randomString())
-            .withCristinId(randomUri())
+            .withCristinId(randomCristinOrgId())
             .withCustomerOf(randomElement(ApplicationDomain.values()))
             .withChannelClaims(channelClaims)
             .build();

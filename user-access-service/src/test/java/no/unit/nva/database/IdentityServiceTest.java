@@ -1,6 +1,7 @@
 package no.unit.nva.database;
 
 import static java.util.Objects.nonNull;
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.RandomUserDataGenerator.randomCristinOrgId;
 import static no.unit.nva.RandomUserDataGenerator.randomViewingScope;
 import static no.unit.nva.database.EntityUtils.createRole;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -55,7 +57,6 @@ import nva.commons.apigateway.AccessRight;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
-import nva.commons.core.SingletonCollector;
 import nva.commons.logutils.LogRecorder;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +70,7 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ComparisonOperator;
 import software.amazon.awssdk.services.dynamodb.model.Condition;
 import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 class IdentityServiceTest extends LocalIdentityService {
@@ -292,29 +294,39 @@ class IdentityServiceTest extends LocalIdentityService {
   }
 
   @Test
-  void addUserAddsCurrentlySavedVersionOfRoleInNewUser()
-      throws ConflictException,
-          InvalidEntryInternalException,
-          NotFoundException,
-          InvalidInputException {
-    RoleDto existingRole = createSampleRoleAndAddToDb(randomRoleName());
-    assertThat(existingRole, doesNotHaveEmptyValues());
+  void shouldTakeTheAccessRightsOfRolesFromCodeAndNotFromTheirRows() throws Exception {
+    identityService.addRole(createRole(RoleName.DOI_CURATOR, AccessRight.MANAGE_CUSTOMERS));
+    var userWithRoleNamesOnly =
+        createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null)
+            .copy()
+            .withRoles(List.of(roleNamed(RoleName.DOI_CURATOR), roleNamed(RoleName.EDITOR)))
+            .build();
 
-    UserDto userWithoutRoleDetails = createUserWithRoleReference(existingRole);
-    identityService.addUser(userWithoutRoleDetails);
-    UserDto savedUser = identityService.getUser(userWithoutRoleDetails);
-    RoleDto actualRole = savedUser.getRoles().stream().collect(SingletonCollector.collect());
-    assertThat(actualRole, is(equalTo(existingRole)));
+    identityService.addUser(userWithRoleNamesOnly);
+
+    Assertions.assertThat(identityService.getUser(userWithRoleNamesOnly).getRoles())
+        .containsExactlyInAnyOrder(definedRole(RoleName.DOI_CURATOR), definedRole(RoleName.EDITOR));
   }
 
-  private UserDto createUserWithRoleReference(RoleDto existingRole)
-      throws InvalidEntryInternalException {
-    RoleDto roleWithoutDetails =
-        RoleDto.newBuilder().withRoleName(existingRole.getRoleName()).build();
-    return createSampleUser(SOME_USERNAME, SOME_INSTITUTION, randomRoleName())
-        .copy()
-        .withRoles(Collections.singletonList(roleWithoutDetails))
-        .build();
+  @Test
+  @SuppressWarnings("deprecation")
+  void shouldDropARoleThatHasNoDefinitionInCode() throws Exception {
+    identityService.addRole(createRole(RoleName.DEPRECATED_CURATOR, AccessRight.SUPPORT));
+    var userWithDeprecatedRole =
+        createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null)
+            .copy()
+            .withRoles(
+                List.of(definedRole(RoleName.CREATOR), roleNamed(RoleName.DEPRECATED_CURATOR)))
+            .build();
+
+    identityService.addUser(userWithDeprecatedRole);
+
+    Assertions.assertThat(identityService.getUser(userWithDeprecatedRole).getRoles())
+        .containsExactly(definedRole(RoleName.CREATOR));
+  }
+
+  private static RoleDto roleNamed(RoleName roleName) {
+    return RoleDto.newBuilder().withRoleName(roleName).build();
   }
 
   @DisplayName("updateUser() updates existing user with input user when input user is valid")
@@ -347,14 +359,35 @@ class IdentityServiceTest extends LocalIdentityService {
   }
 
   @Test
-  void shouldNotReadTheEntryBackAfterUpdatingIt() throws Exception {
-    var existingUser = createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, null);
+  void shouldReadOnlyTheEntryWhenUpdatingIt() throws Exception {
+    var existingUser =
+        createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, RoleName.DOI_CURATOR);
     var countingClient = spy(localDynamo);
 
     new IdentityServiceImpl(countingClient)
         .updateUser(existingUser.copy().withGivenName(randomString()).build());
 
     verify(countingClient, times(1)).getItem(any(GetItemRequest.class));
+  }
+
+  @Test
+  void shouldNotWriteAnUnchangedEntryWithSeveralRoles() throws Exception {
+    var user =
+        createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null)
+            .copy()
+            .withRoles(
+                List.of(
+                    definedRole(RoleName.CREATOR),
+                    definedRole(RoleName.EDITOR),
+                    definedRole(RoleName.PUBLISHING_CURATOR)))
+            .build();
+    identityService.addUser(user);
+    var storedUser = identityService.getUser(user);
+    var countingClient = spy(localDynamo);
+
+    new IdentityServiceImpl(countingClient).updateUser(storedUser);
+
+    verify(countingClient, never()).putItem(any(PutItemRequest.class));
   }
 
   private UserDto cloneAndAddNewRoleAndViewingScope(UserDto existingUser)
@@ -483,20 +516,6 @@ class IdentityServiceTest extends LocalIdentityService {
 
     assertThat(actualUser, is(equalTo(expectedUser)));
     assertThat(actualUser.getInstitution(), is(equalTo(null)));
-  }
-
-  @Test
-  void addUserDoesNotAddNonExistingRolesInCreatedUser()
-      throws ConflictException, NotFoundException {
-    UserDto userWithNonExistingRole =
-        createUserWithRole(SOME_USERNAME, SOME_INSTITUTION, createRole(randomRoleName()));
-    identityService.addUser(userWithNonExistingRole);
-
-    UserDto actualUser = identityService.getUser(userWithNonExistingRole);
-    UserDto expectedUser =
-        userWithNonExistingRole.copy().withRoles(Collections.emptyList()).build();
-
-    assertThat(actualUser, is(equalTo(expectedUser)));
   }
 
   @DisplayName("updateUser() updates existing user with input user when input user is valid")
@@ -656,8 +675,7 @@ class IdentityServiceTest extends LocalIdentityService {
   private UserDto createUserAndAddUserToDb(
       URI cristinId, URI cristinOrgId, String feideIdentifier, RoleName roleName)
       throws ConflictException, NotFoundException, InvalidInputException {
-    var role = randomRoleDtoWithRoleName(roleName);
-    identityService.addRole(role);
+    var role = definedRole(roleName);
     var user =
         UserDto.newBuilder()
             .withCristinId(cristinId)
@@ -677,14 +695,6 @@ class IdentityServiceTest extends LocalIdentityService {
     assertThat(user, doesNotHaveEmptyValues());
     assertThat(savedUser, doesNotHaveEmptyValues());
     return user;
-  }
-
-  private static RoleDto randomRoleDtoWithRoleName(RoleName roleName) {
-    return RoleDb.newBuilder()
-        .withName(roleName)
-        .withAccessRights(Set.of(randomElement(AccessRight.values())))
-        .build()
-        .toRoleDto();
   }
 
   @Test

@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleNameButNot;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
@@ -67,7 +68,6 @@ import no.unit.nva.useraccessservice.model.ViewingScope;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.AuthenticationScenarios;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.MockPersonRegistry;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.MockedPersonData;
-import no.unit.nva.useraccessservice.usercreation.UserEntriesCreatorForPerson;
 import no.unit.nva.useraccessservice.usercreation.person.PersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.HttpHeaders;
@@ -203,9 +203,7 @@ class CreateUserHandlerTest extends HandlerTest {
   }
 
   private Set<RoleDto> createExpectedRoleSet(CreateUserRequest requestBody) {
-    return Stream.of(
-            requestBody.roles(),
-            Set.of(UserEntriesCreatorForPerson.ROLE_FOR_PEOPLE_WITH_ACTIVE_AFFILIATION))
+    return Stream.of(requestBody.roles(), Set.of(definedRole(RoleName.CREATOR)))
         .flatMap(Collection::stream)
         .collect(Collectors.toSet());
   }
@@ -215,25 +213,10 @@ class CreateUserHandlerTest extends HandlerTest {
     return new CreateUserRequest(person.nin(), null, customerId, randomRoles(), viewingScope);
   }
 
-  private Set<RoleDto> randomRoles() {
-    var role =
-        RoleDto.newBuilder()
-            .withRoleName(
-                randomRoleNameButNot(RoleName.APPLICATION_ADMIN, RoleName.CLINICAL_TRIAL_ADMIN))
-            .build();
-    addRoleToIdentityServiceBecauseNonExistingRolesAreIgnored(role);
-    return Set.of(role);
-  }
-
-  private void addRoleToIdentityServiceBecauseNonExistingRolesAreIgnored(RoleDto role) {
-    var existingRole = attempt(() -> identityService.getRole(role)).toOptional();
-    try {
-      if (existingRole.isEmpty()) {
-        identityService.addRole(role);
-      }
-    } catch (ConflictException | InvalidInputException e) {
-      throw new RuntimeException(e);
-    }
+  private static Set<RoleDto> randomRoles() {
+    return Set.of(
+        definedRole(
+            randomRoleNameButNot(RoleName.APPLICATION_ADMIN, RoleName.CLINICAL_TRIAL_ADMIN)));
   }
 
   private CustomerDto fetchSomeCustomerForThePerson(MockedPersonData person) {
@@ -460,10 +443,8 @@ class CreateUserHandlerTest extends HandlerTest {
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_FORBIDDEN)));
   }
 
-  private Set<RoleDto> roleSetOf(RoleName roleName) {
-    var role = RoleDto.newBuilder().withRoleName(roleName).build();
-    addRoleToIdentityServiceBecauseNonExistingRolesAreIgnored(role);
-    return Set.of(role);
+  private static Set<RoleDto> roleSetOf(RoleName roleName) {
+    return Set.of(definedRole(roleName));
   }
 
   @Test

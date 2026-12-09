@@ -1,6 +1,7 @@
 package no.unit.nva.database;
 
 import static java.util.Objects.nonNull;
+import static java.util.function.Function.identity;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARCH_USERS_BY_CRISTIN_IDENTIFIERS;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARCH_USERS_BY_INSTITUTION_INDEX_NAME;
 import static no.unit.nva.useraccessservice.dao.UserDao.TYPE_VALUE;
@@ -10,12 +11,15 @@ import static nva.commons.core.attempt.Try.attempt;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
 import no.unit.nva.useraccessservice.dao.RoleDb;
 import no.unit.nva.useraccessservice.dao.UserDao;
+import no.unit.nva.useraccessservice.model.DefaultRoleSource;
+import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -41,14 +45,17 @@ public class UserService extends DatabaseSubService {
   public static final String USER_ALREADY_EXISTS_ERROR_MESSAGE = "User already exists: ";
   public static final URI EMPTY_CRISTIN_ORG_ID = null;
   private static final Logger logger = LoggerFactory.getLogger(UserService.class);
-  private final RoleService roleService;
+  private static final Map<RoleName, RoleDb> ROLE_DEFINITIONS =
+      new DefaultRoleSource()
+          .roles().stream()
+              .map(RoleDb::fromRoleDto)
+              .collect(Collectors.toMap(RoleDb::getName, identity()));
   private final DynamoDbTable<UserDao> table;
   private final DynamoDbIndex<UserDao> cristinCredentialsIndex;
   private final DynamoDbIndex<UserDao> institutionsIndex;
 
-  public UserService(DynamoDbClient client, RoleService roleService) {
+  public UserService(DynamoDbClient client) {
     super(client);
-    this.roleService = roleService;
     this.table = this.client.table(Constants.USERS_AND_ROLES_TABLE, UserDao.TABLE_SCHEMA);
     this.institutionsIndex = this.table.index(SEARCH_USERS_BY_INSTITUTION_INDEX_NAME);
     this.cristinCredentialsIndex = this.table.index(SEARCH_USERS_BY_CRISTIN_IDENTIFIERS);
@@ -171,10 +178,10 @@ public class UserService extends DatabaseSubService {
     return currentUser.copy().withRoles(roles).build();
   }
 
-  // TODO: use batch query for minimizing the cost.
-  private List<RoleDb> currentRoles(UserDao currentUser) {
+  /** Each role as defined in code, which drops the deprecated roles that have no definition. */
+  private static List<RoleDb> currentRoles(UserDao currentUser) {
     return currentUser.getRolesNonNull().stream()
-        .map(roleService::fetchRoleDb)
+        .map(role -> ROLE_DEFINITIONS.get(role.getName()))
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
   }

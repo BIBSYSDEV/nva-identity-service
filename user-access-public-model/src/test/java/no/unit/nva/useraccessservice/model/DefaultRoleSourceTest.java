@@ -1,4 +1,4 @@
-package no.unit.nva.handlers.data;
+package no.unit.nva.useraccessservice.model;
 
 import static nva.commons.apigateway.AccessRight.MANAGE_ALL_PROJECTS;
 import static nva.commons.apigateway.AccessRight.MANAGE_CHANNEL_CLAIMS;
@@ -23,9 +23,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.collection.IsIterableContainingInAnyOrder.containsInAnyOrder;
 
 import java.util.List;
-import no.unit.nva.handlers.RoleSource;
-import no.unit.nva.useraccessservice.model.RoleDto;
-import no.unit.nva.useraccessservice.model.RoleName;
 import nva.commons.core.SingletonCollector;
 import org.junit.jupiter.api.Test;
 

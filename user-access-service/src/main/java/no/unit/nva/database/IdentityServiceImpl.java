@@ -42,7 +42,7 @@ public class IdentityServiceImpl implements IdentityService {
     super();
     this.roleService = new RoleService(dynamoDbClient);
     this.externalClientService = new ExternalClientService(dynamoDbClient);
-    this.userService = new UserService(dynamoDbClient, roleService);
+    this.userService = new UserService(dynamoDbClient);
     this.linkService = new LinkService(dynamoDbClient);
     this.dynamoDbClient = dynamoDbClient;
   }

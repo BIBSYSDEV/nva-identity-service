@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
 import no.unit.nva.useraccessservice.dao.RoleDb;
@@ -45,11 +46,18 @@ public class UserService extends DatabaseSubService {
   public static final String USER_ALREADY_EXISTS_ERROR_MESSAGE = "User already exists: ";
   public static final URI EMPTY_CRISTIN_ORG_ID = null;
   private static final Logger logger = LoggerFactory.getLogger(UserService.class);
+
+  /** Every user entry the Lambda writes shares these, so their access rights are immutable. */
   private static final Map<RoleName, RoleDb> ROLE_DEFINITIONS =
       new DefaultRoleSource()
           .roles().stream()
-              .map(RoleDb::fromRoleDto)
+              .map(role ->
+                  RoleDb.newBuilder()
+                      .withName(role.getRoleName())
+                      .withAccessRights(Set.copyOf(role.getAccessRights()))
+                      .build())
               .collect(Collectors.toMap(RoleDb::getName, identity()));
+
   private final DynamoDbTable<UserDao> table;
   private final DynamoDbIndex<UserDao> cristinCredentialsIndex;
   private final DynamoDbIndex<UserDao> institutionsIndex;

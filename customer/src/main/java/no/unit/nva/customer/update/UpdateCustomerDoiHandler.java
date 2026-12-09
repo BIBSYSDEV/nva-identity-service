@@ -19,6 +19,7 @@ import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ForbiddenException;
+import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.Environment;
 import nva.commons.core.JacocoGenerated;
 import nva.commons.secrets.SecretsReader;
@@ -67,6 +68,8 @@ public class UpdateCustomerDoiHandler extends CustomerDoiHandler<String> {
 
     var customerId = getIdentifier(requestInfo);
 
+    requireExistingCustomer(customerId);
+
     var persistedDoiAgent = updateSecretManager(customerId, input);
 
     customerService.updateDoiAgent(customerId, persistedDoiAgent);
@@ -77,6 +80,10 @@ public class UpdateCustomerDoiHandler extends CustomerDoiHandler<String> {
   @Override
   protected Integer getSuccessStatusCode(String input, String output) {
     return HttpURLConnection.HTTP_OK;
+  }
+
+  private void requireExistingCustomer(UUID customerId) throws NotFoundException {
+    customerService.getCustomer(customerId);
   }
 
   private DoiAgentDto updateSecretManager(UUID customerId, String input)

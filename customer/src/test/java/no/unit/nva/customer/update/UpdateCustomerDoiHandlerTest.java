@@ -39,6 +39,7 @@ import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import nva.commons.apigateway.GatewayResponse;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
+import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.secrets.SecretsReader;
 import nva.commons.secrets.SecretsWriter;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,17 +55,18 @@ class UpdateCustomerDoiHandlerTest {
   private DoiAgentDto existingDoiAgent;
   private ByteArrayOutputStream outputStream;
   private CustomerService customerServiceMock;
+  private SecretsWriter secretsWriterMock;
   private UpdateCustomerDoiHandler handler;
 
   @BeforeEach
   public void beforeEach() {
     this.outputStream = new ByteArrayOutputStream();
     customerServiceMock = mock(CustomerService.class);
+    secretsWriterMock = mock(SecretsWriter.class);
     var secretsReaderMock = mock(SecretsReader.class);
 
     handler =
-        new UpdateCustomerDoiHandler(
-            customerServiceMock, mock(SecretsWriter.class), secretsReaderMock);
+        new UpdateCustomerDoiHandler(customerServiceMock, secretsWriterMock, secretsReaderMock);
     existingCustomer = CustomerDataGenerator.createSampleActiveCustomerDao().toCustomerDto();
     existingDoiAgent = existingCustomer.getDoiAgent().addPassword(randomString());
 
@@ -114,6 +116,22 @@ class UpdateCustomerDoiHandlerTest {
     verify(customerServiceMock, never()).updateCustomer(any(UUID.class), any(CustomerDto.class));
     assertThat(
         doiAgentCaptor.getValue().getUsername(), is(equalTo(existingDoiAgent.getUsername())));
+  }
+
+  @Test
+  void shouldReturnNotFoundWithoutWritingTheSecretWhenCustomerDoesNotExist()
+      throws ApiGatewayException, IOException {
+    var unknownIdentifier = UUID.randomUUID();
+    when(customerServiceMock.getCustomer(unknownIdentifier))
+        .thenThrow(new NotFoundException(randomString()));
+
+    var response =
+        sendRequest(
+            createRequest(unknownIdentifier, doiAgentToJson(existingDoiAgent, randomString())),
+            Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_NOT_FOUND)));
+    verify(secretsWriterMock, never()).updateSecretKey(any(), any(), any());
   }
 
   private <T> GatewayResponse<T> sendRequest(UUID identifier, T body, Class<T> responseType)

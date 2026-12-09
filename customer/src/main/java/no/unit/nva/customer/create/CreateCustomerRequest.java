@@ -14,7 +14,6 @@ import java.util.Objects;
 import java.util.Set;
 import no.unit.nva.customer.model.ApplicationDomain;
 import no.unit.nva.customer.model.CustomerDto;
-import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.CustomerDto.ServiceCenter;
 import no.unit.nva.customer.model.PublicationInstanceTypes;
 import no.unit.nva.customer.model.PublicationWorkflow;
@@ -25,7 +24,7 @@ import nva.commons.core.JacocoGenerated;
 
 @JsonTypeInfo(use = Id.NAME, property = "type")
 @JsonTypeName(TYPE_VALUE)
-@SuppressWarnings({"PMD.TooManyFields", "PMD.GodClass", "PMD.ExcessivePublicCount"})
+@SuppressWarnings({"PMD.TooManyFields", "PMD.GodClass"})
 public class CreateCustomerRequest {
 
   public static final String TYPE_VALUE = "Customer";
@@ -40,7 +39,6 @@ public class CreateCustomerRequest {
   private List<VocabularyDto> vocabularies;
   private PublicationWorkflow publicationWorkflow;
   private ApplicationDomain customerOf;
-  private DoiAgentDto doiAgent;
   private boolean nviInstitution;
   private boolean rboInstitution;
   private boolean generalSupportEnabled;
@@ -71,9 +69,6 @@ public class CreateCustomerRequest {
     request.setServiceCenter(customerDto.getServiceCenter());
     request.setAllowFileUploadForTypes(customerDto.getAllowFileUploadForTypes());
     request.setGeneralSupportEnabled(customerDto.isGeneralSupportEnabled());
-    if (nonNull(customerDto.getDoiAgent())) {
-      request.setDoiAgent(new DoiAgentDto(customerDto.getDoiAgent()));
-    }
     return request;
   }
 
@@ -90,7 +85,6 @@ public class CreateCustomerRequest {
         .withVocabularies(vocabularies)
         .withPublicationWorkflow(getPublicationWorkflow())
         .withCustomerOf(getCustomerOf())
-        .withDoiAgent(getDoiAgent())
         .withNviInstitution(isNviInstitution())
         .withRboInstitution(isRboInstitution())
         .withInactiveFrom(getInactiveFrom())
@@ -184,14 +178,6 @@ public class CreateCustomerRequest {
     this.customerOf = customerOf;
   }
 
-  public DoiAgentDto getDoiAgent() {
-    return doiAgent;
-  }
-
-  public void setDoiAgent(DoiAgentDto doiAgent) {
-    this.doiAgent = doiAgent;
-  }
-
   public boolean isNviInstitution() {
     return nviInstitution;
   }
@@ -269,7 +255,6 @@ public class CreateCustomerRequest {
         getFeideOrganizationDomain(),
         getCristinId(),
         getVocabularies(),
-        getDoiAgent(),
         getSector(),
         isNviInstitution(),
         isRboInstitution(),
@@ -304,7 +289,6 @@ public class CreateCustomerRequest {
         && Objects.equals(getInstitutionDns(), that.getInstitutionDns())
         && Objects.equals(getFeideOrganizationDomain(), that.getFeideOrganizationDomain())
         && Objects.equals(getCristinId(), that.getCristinId())
-        && Objects.equals(getDoiAgent(), that.getDoiAgent())
         && Objects.equals(getSector(), that.getSector())
         && Objects.equals(getRorId(), that.getRorId())
         && Objects.equals(getServiceCenter(), that.getServiceCenter())

@@ -24,6 +24,9 @@ paths:
   /:
     post:
       summary: Create Customer
+      description: >-
+        Creates a customer from the request body, without a DOI agent.
+        Use /{identifier}/doiagent to set the DOI agent, which also stores its password.
       operationId: createCustomer
       security:
         - CognitoUserPool:

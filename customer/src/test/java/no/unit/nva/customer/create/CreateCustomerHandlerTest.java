@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import com.amazonaws.services.lambda.runtime.Context;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import no.unit.nva.customer.model.ApplicationDomain;
 import no.unit.nva.customer.model.CustomerDto;
+import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.CustomerDto.ServiceCenter;
 import no.unit.nva.customer.model.PublicationInstanceTypes;
 import no.unit.nva.customer.model.Sector;
@@ -95,6 +97,23 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     assertThat(expectedPersistedInformation, is(equalTo(requestBody)));
   }
 
+  @Test
+  void shouldCreateCustomerWithoutTheDoiAgentInTheRequestBody()
+      throws IOException, BadRequestException {
+    var requestBody =
+        dtoObjectMapper.<ObjectNode>valueToTree(
+            CreateCustomerRequest.fromCustomerDto(validCustomerDto()));
+    var doiAgentInBody = new DoiAgentDto(randomDoiAgent(randomString()));
+    requestBody.set("doiAgent", dtoObjectMapper.valueToTree(doiAgentInBody));
+
+    var response = executeRequest(requestBody, CustomerDto.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
+    var createdCustomer = CustomerDto.fromJson(response.getBody());
+    assertThat(createdCustomer.getDoiAgent().getPrefix(), is(nullValue()));
+    assertThat(createdCustomer.getDoiAgent().getUsername(), is(nullValue()));
+  }
+
   private <I, O> GatewayResponse<O> executeRequest(I request, Class<O> responseType)
       throws IOException {
     return executeRequestWithAuthorization(request, randomUri(), responseType);
@@ -122,7 +141,6 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     return newCustomer()
         .withVocabularies(Collections.emptySet())
         .withCustomerOf(randomElement(ApplicationDomain.values()))
-        .withDoiAgent(randomDoiAgent(randomString()))
         .withRorId(randomUri())
         .withServiceCenter(new ServiceCenter(randomUri(), randomString()))
         .withRightsRetentionStrategy(randomRightsRetentionStrategy())

@@ -130,6 +130,18 @@ class CustomerOrganizationsTest {
   }
 
   @Test
+  void shouldLeaveOutAndWarnAboutACustomerWhoseCristinIdIsNotAnOrganizationId() {
+    var logRecorder = LogRecorder.forRoot(CustomerOrganizationsTest.class);
+    var idWithoutPath = URI.create("https://api.example.org");
+    customersAre(idWithoutPath, UNIVERSITY_OF_BERGEN);
+
+    var customers = customerOrganizations.current();
+
+    assertThat(customers.forInstitution("184")).contains(UNIVERSITY_OF_BERGEN);
+    assertThat(logRecorder.asString()).contains(idWithoutPath.toString(), "not an organization id");
+  }
+
+  @Test
   void shouldLeaveOutAnInactiveCustomer() {
     when(customerService.getCustomers())
         .thenReturn(List.of(customer(UNIVERSITY_OF_BERGEN), inactiveCustomer(SIKT)));

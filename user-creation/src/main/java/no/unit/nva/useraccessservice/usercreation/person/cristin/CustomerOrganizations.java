@@ -1,8 +1,7 @@
 package no.unit.nva.useraccessservice.usercreation.person.cristin;
 
 import static java.util.Objects.isNull;
-import static java.util.Objects.nonNull;
-import static java.util.function.Function.identity;
+import static nva.commons.core.attempt.Try.attempt;
 
 import java.net.URI;
 import java.time.Clock;
@@ -14,7 +13,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.CustomerService;
-import nva.commons.core.paths.UriWrapper;
+import no.unit.nva.identifiers.OrganizationIdentifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +32,8 @@ final class CustomerOrganizations {
   private static final Logger LOGGER = LoggerFactory.getLogger(CustomerOrganizations.class);
   private static final String SHARED_INSTITUTION_MESSAGE =
       "Customers {} and {} share Cristin institution {}, using {}";
-  private static final char UNIT_SEPARATOR = '.';
+  private static final String INVALID_CRISTIN_ID_MESSAGE =
+      "Customer {} has Cristin id {}, which is not an organization id; leaving it out";
   private static final Comparator<CustomerDto> ESTABLISHED_FIRST =
       Comparator.comparing(
               CustomerOrganizations::createdDate, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -62,11 +62,12 @@ final class CustomerOrganizations {
     var byInstitution =
         customerService.getCustomers().stream()
             .filter(CustomerDto::isActive)
-            .filter(customer -> nonNull(customer.getCristinId()))
+            .flatMap(customer ->
+                institutionNumber(customer).map(number -> Map.entry(number, customer)).stream())
             .collect(
                 Collectors.toMap(
-                    customer -> institutionNumber(customer.getCristinId()),
-                    identity(),
+                    Map.Entry::getKey,
+                    Map.Entry::getValue,
                     CustomerOrganizations::establishedChoice));
     return new Snapshot(byInstitution, clock.instant());
   }
@@ -75,10 +76,15 @@ final class CustomerOrganizations {
     return Duration.between(readSnapshot.readAt(), clock.instant()).compareTo(maxAge) > 0;
   }
 
+  /** Empty, with a warning, for a customer whose Cristin id is not an organization id. */
+  private static Optional<String> institutionNumber(CustomerDto customer) {
+    return attempt(() -> institutionNumber(customer.getCristinId()))
+        .toOptional(failure ->
+            LOGGER.warn(INVALID_CRISTIN_ID_MESSAGE, customer.getId(), customer.getCristinId()));
+  }
+
   private static String institutionNumber(URI organizationId) {
-    var unitIdentifier = UriWrapper.fromUri(organizationId).getLastPathElement();
-    var separatorIndex = unitIdentifier.indexOf(UNIT_SEPARATOR);
-    return separatorIndex < 0 ? unitIdentifier : unitIdentifier.substring(0, separatorIndex);
+    return OrganizationIdentifier.fromUri(organizationId).institutionNumber();
   }
 
   /**

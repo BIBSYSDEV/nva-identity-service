@@ -52,7 +52,9 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.HttpHeaders;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.core.SingletonCollector;
 import nva.commons.core.attempt.Try;
+import nva.commons.logutils.LogRecorder;
 import nva.commons.secrets.SecretsReader;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -201,6 +203,28 @@ class UserEntriesCreatorForPersonTest {
     verify(countingIdentityService, never())
         .getUserByPersonCristinIdAndCustomerCristinId(any(), any());
     verify(countingIdentityService, never()).addUser(any());
+  }
+
+  @Test
+  void shouldUpdateOneEntryAndWarnWhenThePersonHasTwoEntriesAtACustomer() throws ConflictException {
+    var logRecorder = LogRecorder.forRoot(UserEntriesCreatorForPersonTest.class);
+    var personNin = scenarios.personWithExactlyOneActiveEmployment().nin();
+    var person =
+        personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(personNin)).orElseThrow();
+    var customers = fetchCustomersWithActiveAffiliations(person.getAffiliations());
+    var customer = customers.iterator().next();
+    var firstLogin = userCreator.createUsers(new UserCreationContext(person, customers));
+    var secondEntry = firstLogin.getFirst().copy().withUsername(randomString()).build();
+    identityService.addUser(secondEntry);
+
+    var secondLogin = userCreator.createUsers(new UserCreationContext(person, customers));
+
+    Assertions.assertThat(usernames(secondLogin))
+        .hasSize(1)
+        .containsAnyOf(firstLogin.getFirst().getUsername(), secondEntry.getUsername());
+    Assertions.assertThat(logRecorder.asString())
+        .contains(
+            "more than one entry", person.getId().toString(), customer.getCristinId().toString());
   }
 
   private static Set<String> usernames(List<UserDto> users) {

@@ -32,14 +32,12 @@ public class MockPersonRegistry {
   private static final String PERSON_PATH = "person";
   private static final String ORGANIZATION_PATH = "organization";
   private final Map<String, CristinPerson> ninToPeople;
-  private final Map<String, CristinPerson> cristinIdToPeople;
   private final Map<String, URI> cristinInstitutionIdToUnitUriMap;
   private final CristinWireMockStubs wireMockStubs;
 
   public MockPersonRegistry(
       String username, String password, URI cristinBaseUri, HttpHeaders defaultRequestHeaders) {
     this.ninToPeople = new ConcurrentHashMap<>();
-    this.cristinIdToPeople = new ConcurrentHashMap<>();
     this.cristinInstitutionIdToUnitUriMap = new ConcurrentHashMap<>();
     var basicAuthorizationHeaderValue = generateBasicAuthorizationHeaderValue(username, password);
     this.wireMockStubs =
@@ -81,6 +79,26 @@ public class MockPersonRegistry {
     var affiliations = List.of(createCristinAffiliation(ACTIVE));
 
     createPersonWithAffiliations(nin, cristinId, affiliations);
+
+    return new MockedPersonData(nin, cristinId);
+  }
+
+  /**
+   * Like a person at the University of Oslo, institution 185, whose top unit is 185.90.0.0 rather
+   * than 185.0.0.0.
+   */
+  public MockedPersonData personWithExactlyOneActiveEmploymentUnderATopUnitNotEndingInZeros() {
+    var nin = randomNin();
+    var cristinId = randomString();
+    var institution = createAffiliationInstitution();
+    var topUnitIdentifier = institution.getId() + ".90.0.0";
+    var unit =
+        new CristinAffiliationUnit(
+            topUnitIdentifier, wireMockStubs.generateUnitUrl(topUnitIdentifier));
+
+    createPersonWithAffiliations(
+        nin, cristinId, List.of(new CristinAffiliation(institution, unit, ACTIVE)));
+    rememberTopUnit(institution.getId(), topUnitIdentifier);
 
     return new MockedPersonData(nin, cristinId);
   }
@@ -170,30 +188,6 @@ public class MockPersonRegistry {
     wireMockStubs.createPersonConflictStub();
   }
 
-  public MockedPersonData personWithActiveAffiliationAtRedirectingInstitution() {
-    var nin = randomNin();
-    var cristinId = randomString();
-    var originalInstitutionId = randomString();
-    var redirectedCorrespondingUnitId = randomString();
-
-    var institution =
-        new CristinAffiliationInstitution(
-            originalInstitutionId, wireMockStubs.generateInstitutionUrl(originalInstitutionId));
-    var unit = createAffiliationUnit();
-    var affiliation = new CristinAffiliation(institution, unit, ACTIVE);
-
-    var person =
-        new CristinPerson(cristinId, randomString(), randomString(), List.of(affiliation), null);
-
-    ninToPeople.put(nin, person);
-    cristinIdToPeople.put(person.getId(), person);
-    wireMockStubs.createStubsForPerson(nin, person);
-    wireMockStubs.createStubForRedirectingInstitution(
-        originalInstitutionId, redirectedCorrespondingUnitId);
-
-    return new MockedPersonData(nin, cristinId);
-  }
-
   public Set<URI> getUnitCristinUris(String nin) {
     return getUnitCristinUris(nin, allAffiliations());
   }
@@ -222,16 +216,15 @@ public class MockPersonRegistry {
     if (nonNull(nin)) {
       ninToPeople.put(nin, cristinPerson);
     }
-    cristinIdToPeople.put(cristinPerson.getId(), cristinPerson);
     wireMockStubs.createStubsForPerson(nin, cristinPerson);
-    institutionIds.forEach(this::createStubForInstitution);
+    institutionIds.forEach(
+        institutionId -> rememberTopUnit(institutionId, institutionId + ".0.0.0"));
   }
 
-  private void createStubForInstitution(String institutionIdentifier) {
-    var institutionUnitIdentifier = institutionIdentifier + ".0.0.0";
+  /** The organization a customer at this institution is registered under. */
+  private void rememberTopUnit(String institutionIdentifier, String topUnitIdentifier) {
     this.cristinInstitutionIdToUnitUriMap.put(
-        institutionIdentifier, nvaScopedOrganizationCristinId(institutionUnitIdentifier));
-    wireMockStubs.createStubForInstitution(institutionIdentifier);
+        institutionIdentifier, nvaScopedOrganizationCristinId(topUnitIdentifier));
   }
 
   private URI nvaScopedOrganizationCristinId(String identifier) {

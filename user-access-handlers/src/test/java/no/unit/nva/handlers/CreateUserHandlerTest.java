@@ -1,5 +1,11 @@
 package no.unit.nva.handlers;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleNameButNot;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
@@ -7,6 +13,7 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.API_DOMAIN;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_NAME;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_VALUE;
+import static no.unit.nva.useraccessservice.userceation.testing.cristin.RandomNin.randomNin;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_CREDENTIALS_SECRET_NAME;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_PASSWORD_SECRET_KEY;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_USERNAME_SECRET_KEY;
@@ -33,6 +40,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
@@ -70,10 +79,13 @@ import nva.commons.core.Environment;
 import nva.commons.core.SingletonCollector;
 import nva.commons.core.attempt.Try;
 import nva.commons.core.paths.UriWrapper;
+import nva.commons.logutils.LogRecorder;
 import nva.commons.secrets.SecretsReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.zalando.problem.Problem;
@@ -82,7 +94,10 @@ import org.zalando.problem.Problem;
 class CreateUserHandlerTest extends HandlerTest {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CreateUserHandlerTest.class);
+  private static final HttpHeaders DEFAULT_REQUEST_HEADERS =
+      new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
   private final FakeSecretsManagerClient secretsManagerClient = new FakeSecretsManagerClient();
+  private URI cristinBaseUri;
   private CreateUserHandler handler;
   private Context context;
   private ByteArrayOutputStream outputStream;
@@ -106,30 +121,32 @@ class CreateUserHandlerTest extends HandlerTest {
     secretsManagerClient.putSecret(
         CRISTIN_CREDENTIALS_SECRET_NAME, CRISTIN_PASSWORD_SECRET_KEY, cristinPassword);
 
-    var wiremockUri = URI.create(wireMockRuntimeInfo.getHttpsBaseUrl());
+    cristinBaseUri = URI.create(wireMockRuntimeInfo.getHttpsBaseUrl());
 
-    var defaultRequestHeaders =
-        new HttpHeaders().withHeader(BOT_FILTER_BYPASS_HEADER_NAME, BOT_FILTER_BYPASS_HEADER_VALUE);
     var mockPersonRegistry =
         new MockPersonRegistry(
-            cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
+            cristinUsername, cristinPassword, cristinBaseUri, DEFAULT_REQUEST_HEADERS);
 
     this.scenarios =
         new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
 
-    var httpClient = WiremockHttpClient.create();
-    personRegistry =
-        CristinPersonRegistry.customPersonRegistry(
-            httpClient,
-            wiremockUri,
-            ServiceConstants.API_DOMAIN,
-            defaultRequestHeaders,
-            new SecretsReader(secretsManagerClient));
+    personRegistry = registryWith(customerService);
 
     handler =
         new CreateUserHandler(identityService, customerService, personRegistry, new Environment());
     context = new FakeContext();
     outputStream = new ByteArrayOutputStream();
+  }
+
+  private PersonRegistry registryWith(CustomerService customerServiceForTheRegistry) {
+    return CristinPersonRegistry.customPersonRegistry(
+        WiremockHttpClient.create(),
+        cristinBaseUri,
+        ServiceConstants.API_DOMAIN,
+        DEFAULT_REQUEST_HEADERS,
+        new SecretsReader(secretsManagerClient),
+        customerServiceForTheRegistry,
+        CristinPersonRegistry.FRESH_CUSTOMER_LIST_MAX_AGE);
   }
 
   private DynamoDBCustomerService initializeCustomerService() {
@@ -316,6 +333,52 @@ class CreateUserHandlerTest extends HandlerTest {
       MockedPersonData person, URI customerId, ViewingScope viewingScope) {
     return new CreateUserRequest(
         person.nin(), person.cristinIdentifier(), customerId, randomRoles(), viewingScope);
+  }
+
+  @Test
+  void shouldAskCristinForThePersonOnceWhenCreatingANewUser() throws IOException {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person, customer.getId(), ViewingScope.defaultViewingScope(customer.getCristinId()));
+
+    var response =
+        sendRequest(createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION), UserDto.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
+    verify(1, getRequestedFor(urlPathEqualTo("/persons/" + person.cristinIdentifier())));
+  }
+
+  /** An administrator may create a customer and then its first user, with no wait in between. */
+  @Test
+  void shouldCreateTheFirstUserOfACustomerCreatedAfterTheCustomerListWasRead() throws Exception {
+    var earlierPerson = scenarios.personWithExactlyOneActiveEmployment();
+    var earlierCustomer = fetchSomeCustomerForThePerson(earlierPerson);
+    var earlierRequestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            earlierPerson,
+            earlierCustomer.getId(),
+            ViewingScope.defaultViewingScope(earlierCustomer.getCristinId()));
+    var earlierResponse =
+        sendRequest(
+            createRequest(earlierRequestBody, earlierCustomer, MANAGE_OWN_AFFILIATION),
+            UserDto.class);
+    var person = scenarios.personWithExactlyOneActiveEmploymentInNonCustomer();
+    var institution =
+        scenarios.getCristinUriForInstitutionAffiliations(person.nin(), true).iterator().next();
+    var newCustomer =
+        customerService.createCustomer(CustomerDto.builder().withCristinId(institution).build());
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person, newCustomer.getId(), ViewingScope.defaultViewingScope(institution));
+
+    outputStream = new ByteArrayOutputStream();
+    var response =
+        sendRequest(createRequest(requestBody, newCustomer, MANAGE_OWN_AFFILIATION), UserDto.class);
+
+    assertThat(earlierResponse.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CREATED)));
   }
 
   @Test
@@ -570,7 +633,10 @@ class CreateUserHandlerTest extends HandlerTest {
 
     var message = response.getBodyObject(Problem.class).getDetail();
     assertThat(
-        message, matchesPattern(".*Person (.*) has no active affiliations with an institution.*"));
+        message,
+        matchesPattern(
+            ".*Person (.*) has no active affiliations with an Institution that"
+                + " is an NVA customer.*"));
   }
 
   private CustomerDto randomCustomer() {
@@ -605,6 +671,46 @@ class CreateUserHandlerTest extends HandlerTest {
   }
 
   @Test
+  void shouldReturnConflictErrorWhenThePersonsOnlyActiveAffiliationIsAtAnInactiveCustomer()
+      throws Exception {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    customer.setInactiveFrom(Instant.now().minus(Duration.ofDays(1)));
+    customerService.updateCustomer(customer.getIdentifier(), customer);
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person, customer.getId(), ViewingScope.defaultViewingScope(customer.getCristinId()));
+    var request = createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION);
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+    assertThat(
+        response.getBodyObject(Problem.class).getDetail(),
+        containsString("has no active affiliations with an Institution that is an NVA customer"));
+  }
+
+  @Test
+  void shouldReturnConflictErrorWhenThePersonHasNoActiveAffiliationAtTheRequestedCustomer()
+      throws IOException {
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var otherCustomer = randomCustomer();
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRoles(
+            person,
+            otherCustomer.getId(),
+            ViewingScope.defaultViewingScope(otherCustomer.getCristinId()));
+    var request = createRequest(requestBody, otherCustomer, MANAGE_OWN_AFFILIATION);
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+    assertThat(
+        response.getBodyObject(Problem.class).getDetail(),
+        containsString("has no active affiliation at customer " + otherCustomer.getId()));
+  }
+
+  @Test
   void shouldReturnConflictErrorWhenPersonIsNotRegisteredInPersonRegistry() throws IOException {
     var person = scenarios.personThatIsNotRegisteredInPersonRegistry();
     var customer = randomCustomer();
@@ -627,7 +733,7 @@ class CreateUserHandlerTest extends HandlerTest {
   @Test
   void shouldReturnBadGatewayWhenSomethingUnexpectedError() throws IOException {
     var person = scenarios.personWithExactlyOneActiveEmployment();
-    var customer = randomCustomer();
+    var customer = fetchSomeCustomerForThePerson(person);
     var requestBody =
         sampleRequestForExistingPersonCustomerAndRoles(
             person,
@@ -672,6 +778,61 @@ class CreateUserHandlerTest extends HandlerTest {
 
     var message = response.getBodyObject(Problem.class).getDetail();
     assertThat(message, is(equalTo("Something went wrong, contact application administrator!")));
+  }
+
+  @Test
+  void shouldLogTheCauseWhenTheCustomerListCannotBeRead() throws IOException {
+    var logRecorder = LogRecorder.forRoot(CreateUserHandlerTest.class);
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var customer = fetchSomeCustomerForThePerson(person);
+    var failingCustomerService = mock(CustomerService.class);
+    when(failingCustomerService.getCustomers())
+        .thenThrow(new IllegalStateException("The customer table cannot be read"));
+    handler =
+        new CreateUserHandler(
+            identityService,
+            customerService,
+            registryWith(failingCustomerService),
+            new Environment());
+    var requestBody =
+        sampleRequestForExistingPersonCustomerAndRolesWithoutCristinId(
+            person, customer.getId(), ViewingScope.defaultViewingScope(customer.getCristinId()));
+
+    var response =
+        sendRequest(createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_GATEWAY)));
+    assertThat(logRecorder.asString(), containsString("The customer table cannot be read"));
+  }
+
+  /**
+   * The registry masks the number in what it throws. A body that is not a person reaches the log
+   * through the parser's exception, so the number is the whole body in one case.
+   */
+  @ParameterizedTest
+  @CsvSource({"200, Not a person: %s", "200, %s", "500, Cristin failed for %s"})
+  void shouldNotLogTheNationalIdentityNumberWhenThePersonCannotBeFetched(
+      int status, String bodyFormat) throws IOException {
+    var logRecorder = LogRecorder.forRoot(CreateUserHandlerTest.class);
+    var nin = randomNin();
+    stubFor(
+        get(urlPathEqualTo("/persons/resolve"))
+            .willReturn(aResponse().withStatus(status).withBody(bodyFormat.formatted(nin))));
+    var customer = randomCustomer();
+    var requestBody =
+        new CreateUserRequest(
+            nin,
+            null,
+            customer.getId(),
+            randomRoles(),
+            ViewingScope.defaultViewingScope(customer.getCristinId()));
+
+    var response =
+        sendRequest(createRequest(requestBody, customer, MANAGE_OWN_AFFILIATION), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_GATEWAY)));
+    assertThat(logRecorder.asString(), containsString("Could not fetch the person"));
+    assertThat(logRecorder.asString(), not(containsString(nin)));
   }
 
   @Test

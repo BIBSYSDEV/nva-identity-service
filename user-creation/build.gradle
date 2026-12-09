@@ -15,6 +15,7 @@ dependencies {
     implementation(nvaCatalog.slf4j.api)
     implementation(nvaLibs.apigateway)
     implementation(nvaLibs.core)
+    implementation(nvaLibs.identifiers)
     implementation(nvaLibs.json)
     implementation(project(":user-access-commons"))
     testImplementation(nvaCatalog.assertj.core)

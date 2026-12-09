@@ -1,8 +1,10 @@
 package no.unit.nva.cognito.inbound;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static no.unit.nva.cognito.inbound.InboundFederationEvents.EMAIL;
 import static no.unit.nva.cognito.inbound.InboundFederationEvents.FIXTURE_FAMILY_NAME;
 import static no.unit.nva.cognito.inbound.InboundFederationEvents.FIXTURE_GIVEN_NAME;
@@ -83,6 +85,67 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
                 + " resolved to "
                 + cristinId
                 + " through the person registry");
+  }
+
+  /**
+   * Like the University of Oslo, whose top unit is 185.90.0.0: every ID after the person lookup
+   * must be the customer's own, never one built as institution.0.0.0.
+   */
+  @Test
+  void shouldUseTheCustomersTopUnitWhenItDoesNotEndInZeros() {
+    var person = scenarios.personWithExactlyOneActiveEmploymentUnderATopUnitNotEndingInZeros();
+    var customer = scenarios.fetchCustomersForPerson(person.nin()).getFirst();
+    var personIdentifier = mockPersonRegistry.getPerson(person.nin()).getId();
+
+    handler.handleRequest(events.feideLogin(person.nin()), context);
+
+    assertThat(customer.getCristinId().toString()).endsWith(".90.0.0");
+    assertThat(scanAllUsers())
+        .singleElement()
+        .satisfies(user -> {
+          assertThat(user.getUsername())
+              .isEqualTo(
+                  UserEntriesCreatorForPerson.usernameFor(
+                      personIdentifier, customer.getCristinId()));
+          assertThat(user.getInstitutionCristinId()).isEqualTo(customer.getCristinId());
+          assertThat(user.getInstitution()).isEqualTo(customer.getId());
+        });
+  }
+
+  @Test
+  void shouldAskTheRegistryOnceWhateverTheNumberOfAffiliations() {
+    var person = scenarios.personWithTwoActiveEmploymentsInDifferentInstitutions();
+
+    handler.handleRequest(events.feideLogin(person.nin()), context);
+
+    assertThat(scanAllUsers()).hasSize(2);
+    WireMock.verify(1, getRequestedFor(urlPathEqualTo("/persons/resolve")));
+    WireMock.verify(0, getRequestedFor(urlPathMatching("/institutions/.*")));
+  }
+
+  /**
+   * The customer list is ours, so failing to read it is not the registry failing, and the stored
+   * link does not apply.
+   */
+  @Test
+  void shouldAnswerLoginNotCompletedWhenTheCustomerListCannotBeRead() {
+    var failingCustomers = spy(customerService);
+    doThrow(new RuntimeException("Table unavailable")).when(failingCustomers).getCustomers();
+    var registry = registryWith(failingCustomers);
+    var person = scenarios.personWithExactlyOneActiveEmployment();
+    var event = events.feideLogin(person.nin());
+    linkPerson(
+        event,
+        scenarios.getCristinIdForPerson(person.nin()),
+        FIXTURE_GIVEN_NAME,
+        FIXTURE_FAMILY_NAME,
+        clock.instant());
+
+    assertThatThrownBy(() -> handlerWith(registry, clock).handleRequest(event, context))
+        .isInstanceOf(IdentityServiceLoginNotCompletedException.class)
+        .hasMessageContaining(LOGIN_NOT_COMPLETED_CODE);
+    assertThat(logRecorder.asString())
+        .doesNotContain(InboundFederationHandler.ADMITTED_ON_LINK_FILTER_TERM);
   }
 
   @Test
@@ -177,7 +240,7 @@ class InboundFederationThroughTheRegistryTest extends InboundFederationHandlerTe
     assertThat(identityService.fetchLinkedPerson(scenarios.getCristinIdForPerson(person.nin())))
         .map(LinkedPerson::customers)
         .contains(Set.of());
-    assertThat(logRecorder.asString()).contains("No customer for institution");
+    assertThat(logRecorder.asString()).contains("has no active affiliation at a customer");
   }
 
   @Test

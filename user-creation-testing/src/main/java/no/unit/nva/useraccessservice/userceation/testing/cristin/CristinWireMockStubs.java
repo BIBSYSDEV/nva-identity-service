@@ -12,8 +12,6 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import no.unit.nva.commons.json.JsonUtils;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.HttpHeaders;
-import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinInstitution;
-import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinInstitutionUnit;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinPerson;
 import nva.commons.core.paths.UriWrapper;
 
@@ -21,7 +19,6 @@ class CristinWireMockStubs {
 
   private static final String AUTHORIZATION_HEADER_NAME = "authorization";
   private static final String PERSONS_RESOLVE_BY_NATIONAL_ID = "/persons/resolve?national_id=%s";
-  private static final String INSTITUTIONS = "/institutions/";
   private static final String PERSONS = "/persons";
   private final String basicAuthorizationHeaderValue;
   private final HttpHeaders defaultRequestHeaders;
@@ -76,33 +73,6 @@ class CristinWireMockStubs {
         post(PERSONS)
             .withHeader(AUTHORIZATION_HEADER_NAME, equalTo(basicAuthorizationHeaderValue))
             .willReturn(aResponse().withBody(response).withStatus(HttpURLConnection.HTTP_OK)));
-  }
-
-  void createStubForInstitution(String institutionIdentifier) {
-    var institutionUnitIdentifier = institutionIdentifier + ".0.0.0";
-    var urlForUnit = generateUnitUrl(institutionUnitIdentifier);
-    var correspondingUnit = new CristinInstitutionUnit(institutionUnitIdentifier, urlForUnit);
-    var cristinInstitution = new CristinInstitution(correspondingUnit);
-
-    var response =
-        attempt(() -> JsonUtils.dtoObjectMapper.writeValueAsString(cristinInstitution))
-            .orElseThrow();
-
-    stubWithDefaultRequestHeaders(
-        get(INSTITUTIONS + institutionIdentifier)
-            .withHeader(AUTHORIZATION_HEADER_NAME, equalTo(basicAuthorizationHeaderValue))
-            .willReturn(aResponse().withBody(response).withStatus(HttpURLConnection.HTTP_OK)));
-  }
-
-  void createStubForRedirectingInstitution(
-      String originalInstitutionId, String redirectedInstitutionId) {
-    stubWithDefaultRequestHeaders(
-        get(INSTITUTIONS + originalInstitutionId)
-            .withHeader(AUTHORIZATION_HEADER_NAME, equalTo(basicAuthorizationHeaderValue))
-            .willReturn(
-                aResponse()
-                    .withStatus(HttpURLConnection.HTTP_MOVED_TEMP)
-                    .withHeader("Location", INSTITUTIONS + redirectedInstitutionId)));
   }
 
   void createPersonNotFoundStub(String nin) {

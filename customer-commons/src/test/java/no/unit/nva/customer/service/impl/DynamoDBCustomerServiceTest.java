@@ -45,6 +45,7 @@ import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.ApplicationDomain;
 import no.unit.nva.customer.model.CustomerDao;
 import no.unit.nva.customer.model.CustomerDto;
+import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.VocabularyDao;
 import no.unit.nva.customer.model.VocabularyDto;
 import no.unit.nva.customer.model.VocabularyStatus;
@@ -174,6 +175,46 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
     var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
 
     assertEquals(storedCreatedDate, updatedCustomer.getCreatedDate());
+  }
+
+  @Test
+  void shouldKeepStoredDoiAgentWhenUpdateLeavesItOut()
+      throws NotFoundException, InputException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var storedDoiAgent = createdCustomer.getDoiAgent();
+
+    createdCustomer.setDoiAgent(null);
+    var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
+
+    assertEquals(storedDoiAgent, updatedCustomer.getDoiAgent());
+  }
+
+  @Test
+  void shouldKeepStoredDoiAgentWhenUpdateSendsAnotherValue()
+      throws NotFoundException, InputException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var storedDoiAgent = createdCustomer.getDoiAgent();
+
+    createdCustomer.setDoiAgent(new DoiAgentDto(randomDoiAgent(randomString())));
+    var updatedCustomer = service.updateCustomer(createdCustomer.getIdentifier(), createdCustomer);
+
+    assertEquals(storedDoiAgent, updatedCustomer.getDoiAgent());
+  }
+
+  @Test
+  void shouldChangeOnlyTheDoiAgentWhenUpdatingDoiAgent()
+      throws NotFoundException, ConflictException {
+    var createdCustomer = service.createCustomer(newActiveCustomerDto());
+    var newDoiAgent = randomDoiAgent(randomString());
+
+    service.updateDoiAgent(createdCustomer.getIdentifier(), newDoiAgent);
+
+    var updatedCustomer = service.getCustomer(createdCustomer.getIdentifier());
+    assertEquals(newDoiAgent.getUsername(), updatedCustomer.getDoiAgent().getUsername());
+    assertEquals(newDoiAgent.getUrl(), updatedCustomer.getDoiAgent().getUrl());
+    assertEquals(createdCustomer.getName(), updatedCustomer.getName());
+    assertEquals(createdCustomer.getCreatedDate(), updatedCustomer.getCreatedDate());
+    assertEquals(createdCustomer.getChannelClaims(), updatedCustomer.getChannelClaims());
   }
 
   @Test

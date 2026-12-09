@@ -13,7 +13,10 @@ import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.amazonaws.services.lambda.runtime.Context;
@@ -26,21 +29,21 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import no.unit.nva.customer.exception.InputException;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.SecretManagerDoiAgentDao;
+import no.unit.nva.customer.model.interfaces.DoiAgent;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.customer.testing.CustomerDataGenerator;
 import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import nva.commons.apigateway.GatewayResponse;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
-import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.secrets.SecretsReader;
 import nva.commons.secrets.SecretsWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.zalando.problem.Problem;
 
 class UpdateCustomerDoiHandlerTest {
@@ -54,7 +57,7 @@ class UpdateCustomerDoiHandlerTest {
   private UpdateCustomerDoiHandler handler;
 
   @BeforeEach
-  public void beforeEach() throws NotFoundException, InputException {
+  public void beforeEach() {
     this.outputStream = new ByteArrayOutputStream();
     customerServiceMock = mock(CustomerService.class);
     var secretsReaderMock = mock(SecretsReader.class);
@@ -67,11 +70,6 @@ class UpdateCustomerDoiHandlerTest {
 
     var doiAgent = createSampleCustomerDto().getDoiAgent().addPassword(randomString());
     var secretDaoArray = createSampleSecretDaos(doiAgent, existingDoiAgent, existingDoiAgent);
-
-    when(customerServiceMock.getCustomer(any(UUID.class))).thenReturn(existingCustomer);
-
-    when(customerServiceMock.updateCustomer(any(UUID.class), any(CustomerDto.class)))
-        .thenReturn(existingCustomer);
 
     when(secretsReaderMock.fetchSecret(any(), any())).thenReturn(secretDaoArray);
   }
@@ -99,6 +97,23 @@ class UpdateCustomerDoiHandlerTest {
 
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_OK)));
     assertThat(doiAgentResponse.getPassword(), is(equalTo(secretPassword)));
+  }
+
+  @Test
+  void shouldStoreTheSavedDoiAgentOnTheCustomerWithoutAGeneralUpdate()
+      throws ApiGatewayException, IOException {
+    var doiAgentCaptor = ArgumentCaptor.forClass(DoiAgent.class);
+
+    sendRequest(
+        existingCustomer.getIdentifier(),
+        doiAgentToJson(existingDoiAgent, randomString()),
+        String.class);
+
+    verify(customerServiceMock)
+        .updateDoiAgent(eq(existingCustomer.getIdentifier()), doiAgentCaptor.capture());
+    verify(customerServiceMock, never()).updateCustomer(any(UUID.class), any(CustomerDto.class));
+    assertThat(
+        doiAgentCaptor.getValue().getUsername(), is(equalTo(existingDoiAgent.getUsername())));
   }
 
   private <T> GatewayResponse<T> sendRequest(UUID identifier, T body, Class<T> responseType)
@@ -176,10 +191,7 @@ class UpdateCustomerDoiHandlerTest {
   }
 
   @Test
-  void failUpdateRequestReturnsBadRequestWhenARequestWithAInvalidIdentifier()
-      throws ApiGatewayException, IOException {
-    when(customerServiceMock.getCustomer(any(UUID.class))).thenThrow(NotFoundException.class);
-
+  void failUpdateRequestReturnsBadRequestWhenARequestWithAInvalidIdentifier() throws IOException {
     var response = sendRequest(createRequestWithInvalidUuid(null), Problem.class);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
   }
@@ -196,9 +208,7 @@ class UpdateCustomerDoiHandlerTest {
 
   @Test
   void failUpdateRequestReturnsForbiddenRequestWhenARequestWithInvalidAccessRights()
-      throws ApiGatewayException, IOException {
-    when(customerServiceMock.getCustomer(any(UUID.class))).thenThrow(NotFoundException.class);
-
+      throws IOException {
     var response = sendRequest(createRequestWithInvalidAccessRights(null), Problem.class);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_FORBIDDEN)));
   }

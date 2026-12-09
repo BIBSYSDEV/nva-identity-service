@@ -108,7 +108,11 @@ class CustomerOrganizationsTest {
                 customerCreatedAt(UNIVERSITY_OF_OSLO, START.minus(Duration.ofDays(365)))));
 
     assertThat(customerOrganizations.current().forInstitution("185")).contains(UNIVERSITY_OF_OSLO);
-    assertThat(logRecorder.asString()).contains("share Cristin institution 185");
+    assertThat(logRecorder.asString())
+        .contains(
+            "share a Cristin institution",
+            ALSO_UNIVERSITY_OF_OSLO.toString(),
+            UNIVERSITY_OF_OSLO.toString());
   }
 
   @Test

@@ -31,7 +31,7 @@ final class CustomerOrganizations {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(CustomerOrganizations.class);
   private static final String SHARED_INSTITUTION_MESSAGE =
-      "Customers {} and {} share Cristin institution {}, using {}";
+      "Customers {} and {} share a Cristin institution, using {}";
   private static final String INVALID_CRISTIN_ID_MESSAGE =
       "Customer {} has Cristin ID {}, which is not an organization ID; leaving it out";
   private static final Comparator<CustomerDto> ESTABLISHED_FIRST =
@@ -78,13 +78,10 @@ final class CustomerOrganizations {
 
   /** Empty, with a warning, for a customer whose Cristin ID is not an organization ID. */
   private static Optional<String> institutionNumber(CustomerDto customer) {
-    return attempt(() -> institutionNumber(customer.getCristinId()))
+    return attempt(
+            () -> OrganizationIdentifier.fromUri(customer.getCristinId()).institutionNumber())
         .toOptional(failure ->
             LOGGER.warn(INVALID_CRISTIN_ID_MESSAGE, customer.getId(), customer.getCristinId()));
-  }
-
-  private static String institutionNumber(URI organizationId) {
-    return OrganizationIdentifier.fromUri(organizationId).institutionNumber();
   }
 
   /**
@@ -98,7 +95,6 @@ final class CustomerOrganizations {
         SHARED_INSTITUTION_MESSAGE,
         first.getCristinId(),
         second.getCristinId(),
-        institutionNumber(first.getCristinId()),
         chosen.getCristinId());
     return chosen;
   }

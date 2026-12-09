@@ -57,6 +57,7 @@ public class UpdateCustomerHandler extends CustomerHandler<CustomerDto> {
     if (!isAuthorized(requestInfo)) {
       throw new ForbiddenException();
     }
+    validateCristinId(customerDto.getCristinId());
   }
 
   @Override

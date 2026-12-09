@@ -2,6 +2,7 @@ package no.unit.nva.customer.create;
 
 import static java.net.HttpURLConnection.HTTP_BAD_REQUEST;
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
+import static no.unit.nva.customer.CustomerHandler.INVALID_CRISTIN_ID;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_AND_FILES;
 import static no.unit.nva.customer.model.PublicationWorkflow.REGISTRATOR_PUBLISHES_METADATA_ONLY;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
@@ -16,6 +17,8 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.core.attempt.Try.attempt;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
@@ -52,10 +55,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.zalando.problem.Problem;
 
 public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
 
+  private CustomerService customerService;
   private CreateCustomerHandler handler;
   private Context context;
   private ByteArrayOutputStream outputSteam;
@@ -64,8 +70,8 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
   @BeforeEach
   public void setUp() {
     super.setupDatabase();
-    CustomerService customerServiceMock = new DynamoDBCustomerService(this.dynamoClient);
-    handler = new CreateCustomerHandler(customerServiceMock, new Environment());
+    customerService = new DynamoDBCustomerService(this.dynamoClient);
+    handler = new CreateCustomerHandler(customerService, new Environment());
     context = new FakeContext();
     outputSteam = new ByteArrayOutputStream();
   }
@@ -250,6 +256,21 @@ public class CreateCustomerHandlerTest extends LocalCustomerServiceDatabase {
     executeRequest(requestBody, CustomerDto.class);
     var response = insertCustomerWithSameInstitutionId(requestBody);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_CONFLICT)));
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"https://api.nva.unit.no/cristin/organization/185"})
+  void shouldReturnBadRequestWithoutCreatingWhenCristinIdIsNotOrganizationId(URI cristinId)
+      throws IOException {
+    var customer = validCustomerDto();
+    customer.setCristinId(cristinId);
+
+    var response = executeRequest(CreateCustomerRequest.fromCustomerDto(customer), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HTTP_BAD_REQUEST)));
+    assertThat(response.getBody(), containsString(INVALID_CRISTIN_ID));
+    assertThat(customerService.getCustomers(), is(empty()));
   }
 
   private GatewayResponse<CustomerDto> insertCustomerWithSameInstitutionId(

@@ -50,6 +50,7 @@ public class CreateCustomerHandler extends CustomerHandler<CreateCustomerRequest
     if (!userIsAuthorized(requestInfo)) {
       throw new ForbiddenException();
     }
+    validateCristinId(createCustomerRequest.getCristinId());
   }
 
   @Override

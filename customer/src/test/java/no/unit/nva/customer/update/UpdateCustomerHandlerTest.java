@@ -1,6 +1,7 @@
 package no.unit.nva.customer.update;
 
 import static no.unit.nva.commons.json.JsonUtils.dtoObjectMapper;
+import static no.unit.nva.customer.CustomerHandler.INVALID_CRISTIN_ID;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomCristinOrgId;
 import static no.unit.nva.customer.testing.TestHeaders.getRequestHeaders;
 import static no.unit.nva.customer.update.UpdateCustomerHandler.IDENTIFIER;
@@ -16,6 +17,7 @@ import static org.hamcrest.core.StringContains.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,11 +45,15 @@ import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import nva.commons.apigateway.GatewayResponse;
 import nva.commons.apigateway.MediaType;
+import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.Environment;
 import org.apache.http.HttpHeaders;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.zalando.problem.Problem;
 
@@ -123,6 +129,22 @@ public class UpdateCustomerHandlerTest {
         .withCristinId(randomCristinOrgId())
         .withCustomerOf(randomElement(ApplicationDomain.values()))
         .build();
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"https://api.nva.unit.no/cristin/organization/185"})
+  void shouldReturnBadRequestWithoutUpdatingWhenCristinIdIsNotOrganizationId(URI cristinId)
+      throws IOException, ApiGatewayException {
+    var customer = createCustomer(UUID.randomUUID());
+    customer.setCristinId(cristinId);
+    var request = createInput(customer, Map.of(IDENTIFIER, customer.getIdentifier().toString()));
+
+    var response = sendRequest(request, Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
+    assertThat(response.getBody(), containsString(INVALID_CRISTIN_ID));
+    verify(customerServiceMock, never()).updateCustomer(any(UUID.class), any(CustomerDto.class));
   }
 
   @Test

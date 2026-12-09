@@ -19,6 +19,7 @@ import no.unit.nva.customer.model.channelclaim.ChannelClaimWithClaimer;
 import no.unit.nva.customer.model.interfaces.DoiAgent;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.customer.validator.ChannelClaimValidator;
+import no.unit.nva.customer.validator.CustomerConflictValidator;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -32,6 +33,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
+import software.amazon.awssdk.enhanced.dynamodb.model.ScanEnhancedRequest;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
 public class DynamoDBCustomerService implements CustomerService {
@@ -44,8 +46,6 @@ public class DynamoDBCustomerService implements CustomerService {
   private static final String CUSTOMER_NOT_FOUND = "Customer not found: ";
   private static final String DYNAMODB_WARMUP_PROBLEM =
       "There was a problem during describe table to warm up " + "DynamoDB connection";
-  private static final String CUSTOMER_ALREADY_EXISTS_ERROR =
-      "Customer with Institution ID %s already exists.";
   private static final Environment ENVIRONMENT = new Environment();
   public static final String CUSTOMERS_TABLE_NAME = ENVIRONMENT.readEnv("CUSTOMERS_TABLE_NAME");
   private static final Logger logger = LoggerFactory.getLogger(DynamoDBCustomerService.class);
@@ -98,7 +98,7 @@ public class DynamoDBCustomerService implements CustomerService {
   @Override
   public CustomerDto createCustomer(CustomerDto customer)
       throws NotFoundException, ConflictException {
-    checkForConflict(customer.getCristinId());
+    CustomerConflictValidator.validate(customer, readCustomersConsistently());
     var newCustomer = addInternalDetails(customer);
     table.putItem(CustomerDao.fromCustomerDto(newCustomer));
     return getCustomer(newCustomer.getIdentifier());
@@ -106,9 +106,10 @@ public class DynamoDBCustomerService implements CustomerService {
 
   @Override
   public CustomerDto updateCustomer(UUID identifier, CustomerDto customer)
-      throws InputException, NotFoundException {
+      throws InputException, NotFoundException, ConflictException {
     validateIdentifier(identifier, customer);
     var storedCustomer = getCustomer(identifier);
+    CustomerConflictValidator.validate(customer, customersOtherThan(identifier));
     var customerWithStoredChannelClaimsAndDoiAgent =
         customer
             .copy()
@@ -249,13 +250,15 @@ public class DynamoDBCustomerService implements CustomerService {
         .build();
   }
 
-  private void checkForConflict(URI institutionId) throws ConflictException {
-    var customerExists =
-        attempt(() -> getCustomerByCristinId(institutionId)).toOptional().isPresent();
-    if (customerExists) {
-      throw new ConflictException(
-          String.format(CUSTOMER_ALREADY_EXISTS_ERROR, institutionId.toString()));
-    }
+  private List<CustomerDto> readCustomersConsistently() {
+    var consistentScan = ScanEnhancedRequest.builder().consistentRead(true).build();
+    return table.scan(consistentScan).items().stream().map(CustomerDao::toCustomerDto).toList();
+  }
+
+  private List<CustomerDto> customersOtherThan(UUID identifier) {
+    return readCustomersConsistently().stream()
+        .filter(customer -> !identifier.equals(customer.getIdentifier()))
+        .toList();
   }
 
   private CustomerDto sendQueryToIndex(

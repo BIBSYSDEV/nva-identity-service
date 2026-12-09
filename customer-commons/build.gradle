@@ -11,6 +11,7 @@ dependencies {
     implementation(nvaCatalog.aws.sdk2.sdk.core)
     implementation(nvaCatalog.slf4j.api)
     implementation(nvaLibs.core)
+    implementation(nvaLibs.identifiers)
     implementation(project(':dynamo-client'))
     implementation(project(':json-config'))
     testImplementation(nvaCatalog.hamcrest)
@@ -20,6 +21,7 @@ dependencies {
     testImplementation(nvaCatalog.junit.jupiter.api)
     testImplementation(nvaCatalog.junit.jupiter.params)
     testImplementation(nvaCatalog.mockito.core)
+    testImplementation(nvaLibs.logutils)
     testImplementation(nvaLibs.testutils)
     testImplementation(project(":customer-testing"))
 }

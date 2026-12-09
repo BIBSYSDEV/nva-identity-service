@@ -1,7 +1,9 @@
 package no.unit.nva.handlers;
 
+import static no.unit.nva.customer.validator.CustomerConflictValidator.CUSTOMER_ALREADY_EXISTS_MESSAGE;
 import static no.unit.nva.handlers.IdentityServiceInitHandler.SIKT_ACTING_USER;
 import static no.unit.nva.handlers.IdentityServiceInitHandler.SIKT_CRISTIN_ID;
+import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.useraccessservice.model.RoleDto.MISSING_ROLE_NAME_ERROR;
 import static nva.commons.apigateway.AccessRight.MANAGE_DOI;
 import static nva.commons.apigateway.AccessRight.MANAGE_PUBLISHING_REQUESTS;
@@ -14,6 +16,8 @@ import static org.hamcrest.core.IsNot.not;
 import static org.hamcrest.core.IsNull.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atMostOnce;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
@@ -21,6 +25,7 @@ import com.amazonaws.services.lambda.runtime.Context;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -42,6 +47,7 @@ import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.RoleName;
 import nva.commons.apigateway.AccessRight;
 import nva.commons.apigateway.GatewayResponse;
+import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.Environment;
@@ -50,6 +56,7 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.zalando.problem.Problem;
 
 class IdentityServiceInitHandlerTest {
 
@@ -192,6 +199,41 @@ class IdentityServiceInitHandlerTest {
         identityService.getClient(ClientDto.newBuilder().withClientId(BACKEND_CLIENT_ID).build());
     assertThat(client, is(not(nullValue())));
     assertThat(client.getActingUser(), is(equalTo(SIKT_ACTING_USER)));
+  }
+
+  @Test
+  void shouldUseExistingSiktCustomerAndLogWhyItWasNotCreated() throws IOException {
+    var logRecorder = LogRecorder.forClass(IdentityServiceInitHandler.class);
+    var handler =
+        new IdentityServiceInitHandler(
+            identityService, customerService, ROLE_SOURCE, new Environment());
+    handler.handleRequest(createRequest(), output, context);
+    var secondOutput = new ByteArrayOutputStream();
+
+    handler.handleRequest(createRequest(), secondOutput, context);
+
+    var response = GatewayResponse.fromOutputStream(secondOutput, RoleList.class);
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_OK)));
+    Assertions.assertThat(logRecorder.messages())
+        .anyMatch(message -> message.contains(CUSTOMER_ALREADY_EXISTS_MESSAGE + ". "));
+  }
+
+  @Test
+  void shouldNotLookUpSiktCustomerWhenCreatingFailsForAnotherReason()
+      throws IOException, ApiGatewayException {
+    var failingCustomerService = spy(customerService);
+    doThrow(new IllegalArgumentException(randomString()))
+        .when(failingCustomerService)
+        .createCustomer(any());
+    var handler =
+        new IdentityServiceInitHandler(
+            identityService, failingCustomerService, ROLE_SOURCE, new Environment());
+
+    handler.handleRequest(createRequest(), output, context);
+
+    var response = GatewayResponse.fromOutputStream(output, Problem.class);
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_INTERNAL_ERROR)));
+    verify(failingCustomerService, never()).getCustomerByOrgDomain(any());
   }
 
   @Test

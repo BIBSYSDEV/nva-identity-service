@@ -27,7 +27,7 @@ public interface CustomerService {
   CustomerDto createCustomer(CustomerDto customer) throws NotFoundException, ConflictException;
 
   CustomerDto updateCustomer(UUID identifier, CustomerDto customer)
-      throws InputException, NotFoundException;
+      throws InputException, NotFoundException, ConflictException;
 
   void updateDoiAgent(UUID identifier, DoiAgent doiAgent) throws NotFoundException;
 

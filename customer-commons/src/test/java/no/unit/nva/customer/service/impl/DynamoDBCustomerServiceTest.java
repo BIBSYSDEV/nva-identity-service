@@ -3,6 +3,7 @@ package no.unit.nva.customer.service.impl;
 import static java.util.Collections.emptyList;
 import static no.unit.nva.customer.model.VocabularyStatus.ALLOWED;
 import static no.unit.nva.customer.service.impl.DynamoDBCustomerService.CUSTOMERS_TABLE_NAME;
+import static no.unit.nva.customer.testing.CustomerDataGenerator.cristinOrgId;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomAllowFileUploadForTypes;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomChannelClaimDto;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomChannelClaimDtos;
@@ -12,12 +13,14 @@ import static no.unit.nva.customer.testing.CustomerDataGenerator.randomDoiAgent;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomPublicationWorkflow;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomRightsRetentionStrategy;
 import static no.unit.nva.customer.testing.CustomerDataGenerator.randomSector;
+import static no.unit.nva.customer.validator.CustomerConflictValidator.CUSTOMER_ALREADY_EXISTS_MESSAGE;
 import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValuesIgnoringFields;
 import static no.unit.nva.testutils.RandomDataGenerator.randomBoolean;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomInstant;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
+import static nva.commons.core.attempt.Try.attempt;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
@@ -51,6 +54,7 @@ import no.unit.nva.customer.model.VocabularyDto;
 import no.unit.nva.customer.model.VocabularyStatus;
 import no.unit.nva.customer.model.channelclaim.ChannelClaimDto;
 import no.unit.nva.customer.testing.LocalCustomerServiceDatabase;
+import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -401,6 +405,43 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
   }
 
   @Test
+  void shouldRefuseActiveCustomerAtInstitutionThatHasActiveCustomer() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    var customerAtOtherUnit = activeCustomerAt("185.0.0.0");
+
+    var exception =
+        assertThrows(ConflictException.class, () -> service.createCustomer(customerAtOtherUnit));
+    assertEquals(CUSTOMER_ALREADY_EXISTS_MESSAGE, exception.getMessage());
+  }
+
+  @Test
+  void shouldRefuseUpdateThatMovesActiveCustomerToInstitutionWithActiveCustomer() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    var customer = existingCustomer(activeCustomerAt("20754.0.0.0"));
+    customer.setCristinId(cristinOrgId("185.0.0.0"));
+
+    assertThrows(ConflictException.class, () -> update(customer));
+  }
+
+  @Test
+  void shouldUpdateCustomerToFreeInstitution() {
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    var customer = existingCustomer(activeCustomerAt("20754.0.0.0"));
+    customer.setCristinId(cristinOrgId("194.0.0.0"));
+
+    assertDoesNotThrow(() -> update(customer));
+  }
+
+  @Test
+  void shouldRefuseReactivatingCustomerAtInstitutionWithActiveCustomer() {
+    var customer = existingCustomer(inactiveCustomerAt("185.0.0.0"));
+    existingCustomer(activeCustomerAt("185.90.0.0"));
+    customer.setInactiveFrom(null);
+
+    assertThrows(ConflictException.class, () -> update(customer));
+  }
+
+  @Test
   void shouldCreateChannelClaimForCustomer()
       throws ConflictException, NotFoundException, BadRequestException {
     var customer = createCustomerWithoutChannelClaim();
@@ -571,6 +612,26 @@ class DynamoDBCustomerServiceTest extends LocalCustomerServiceDatabase {
     var customer = newInactiveCustomerDto();
     customer.setInactiveFrom(null);
     return customer;
+  }
+
+  private CustomerDto activeCustomerAt(String organizationNumber) {
+    var customer = newActiveCustomerDto();
+    customer.setCristinId(cristinOrgId(organizationNumber));
+    return customer;
+  }
+
+  private CustomerDto inactiveCustomerAt(String organizationNumber) {
+    var customer = newInactiveCustomerDto();
+    customer.setCristinId(cristinOrgId(organizationNumber));
+    return customer;
+  }
+
+  private CustomerDto existingCustomer(CustomerDto customer) {
+    return attempt(() -> service.createCustomer(customer)).orElseThrow();
+  }
+
+  private CustomerDto update(CustomerDto customer) throws ApiGatewayException {
+    return service.updateCustomer(customer.getIdentifier(), customer);
   }
 
   private CustomerDto newInactiveCustomerDto() {

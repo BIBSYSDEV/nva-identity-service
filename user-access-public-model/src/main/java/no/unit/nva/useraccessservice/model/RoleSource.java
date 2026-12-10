@@ -1,7 +1,6 @@
-package no.unit.nva.handlers;
+package no.unit.nva.useraccessservice.model;
 
 import java.util.List;
-import no.unit.nva.useraccessservice.model.RoleDto;
 
 @FunctionalInterface
 public interface RoleSource {

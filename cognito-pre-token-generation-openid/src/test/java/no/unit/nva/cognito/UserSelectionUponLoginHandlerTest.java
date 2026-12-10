@@ -1,7 +1,7 @@
 package no.unit.nva.cognito;
 
 import static java.util.Objects.nonNull;
-import static no.unit.nva.RandomUserDataGenerator.randomRoleName;
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleNameButNot;
 import static no.unit.nva.cognito.CognitoClaims.ACCESS_RIGHTS_CLAIM;
 import static no.unit.nva.cognito.CognitoClaims.ALLOWED_CUSTOMERS_CLAIM;
@@ -29,7 +29,6 @@ import static no.unit.nva.cognito.LoginEventType.NON_FEIDE;
 import static no.unit.nva.cognito.UserSelectionUponLoginHandler.ORG_FEIDE_DOMAIN;
 import static no.unit.nva.cognito.UserSelectionUponLoginHandler.TRIGGER_SOURCE_CLIENT_CREDENTIALS;
 import static no.unit.nva.database.TermsAndConditionsService.TERMS_TABLE_NAME_ENV;
-import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_NAME;
@@ -93,6 +92,7 @@ import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.stubs.FakeSecretsManagerClient;
 import no.unit.nva.stubs.WiremockHttpClient;
 import no.unit.nva.useraccessservice.constants.ServiceConstants;
+import no.unit.nva.useraccessservice.dao.UserDao;
 import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.model.ClientDto;
 import no.unit.nva.useraccessservice.model.IdentityLink;
@@ -130,6 +130,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminUpdateUserAttributesRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AttributeType;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
@@ -371,8 +372,8 @@ class UserSelectionUponLoginHandlerTest {
         existingUserInitiallyWithoutRoles.getCristinId(),
         TERMS_URI,
         existingUserInitiallyWithoutRoles.getUsername());
-    var assignedAccessRights = randomAccessRights();
-    var role = persistRoleToDatabase(assignedAccessRights);
+    var role = randomDefinedRole();
+    var assignedAccessRights = role.getAccessRights();
     assignExistingRoleToUser(existingUserInitiallyWithoutRoles, role);
     var event = newLoginEvent(personLoggingIn, eventType);
     var response = handler.handleRequest(event, context);
@@ -389,9 +390,7 @@ class UserSelectionUponLoginHandlerTest {
     var user =
         scenarios.createUsersForAllActiveAffiliations(personLoggingIn, identityService).stream()
             .collect(SingletonCollector.collect());
-    var assignedAccessRights = randomAccessRights();
-    var role = persistRoleToDatabase(assignedAccessRights);
-    assignExistingRoleToUser(user, role);
+    assignExistingRoleToUser(user, randomDefinedRole());
     var event = newLoginEvent(personLoggingIn, FEIDE);
     var response = handler.handleRequest(event, context);
     String[] groupsToOverride =
@@ -403,9 +402,8 @@ class UserSelectionUponLoginHandlerTest {
     assertThat(groupsToOverride.length, is(equalTo(0)));
   }
 
-  private static Set<AccessRight> randomAccessRights() {
-    return new HashSet<>(
-        List.of(randomElement(AccessRight.values()), randomElement(AccessRight.values())));
+  private static RoleDto randomDefinedRole() {
+    return definedRole(randomRoleNameButNot(RoleName.CREATOR));
   }
 
   private static void assertThatResponseContainsAssignedAccessRights(
@@ -465,24 +463,6 @@ class UserSelectionUponLoginHandlerTest {
       throws NotFoundException {
     existingUser.setRoles(Set.of(role));
     identityService.updateUser(existingUser);
-  }
-
-  private RoleDto persistRoleToDatabase(Collection<AccessRight> accessRights)
-      throws InvalidInputException, ConflictException, NotFoundException {
-    var roleDto =
-        RoleDto.newBuilder()
-            .withRoleName(randomRoleNameButNot(RoleName.CREATOR))
-            .withAccessRights(accessRights)
-            .build();
-    persistRoleIfNotExist(roleDto);
-    return identityService.getRole(roleDto);
-  }
-
-  private void persistRoleIfNotExist(RoleDto newRole)
-      throws ConflictException, InvalidInputException {
-    if (attempt(() -> identityService.getRole(newRole)).toOptional().isEmpty()) {
-      identityService.addRole(newRole);
-    }
   }
 
   @ParameterizedTest(
@@ -565,7 +545,7 @@ class UserSelectionUponLoginHandlerTest {
   void shouldGiveSameClaimsFromLinkOnRefreshAsFromPersonRegistry(LoginEventType loginEventType)
       throws NotFoundException, InvalidInputException, ConflictException {
     var nin = scenarios.personWithExactlyOneActiveEmployment().nin();
-    var role = persistRoleToDatabase(randomAccessRights());
+    var role = randomDefinedRole();
     createUsersWithRolesForPerson(nin, role);
     termsAndConditionsService.updateTermsAndConditions(
         scenarios.getCristinIdForPerson(nin), TERMS_URI, randomString());
@@ -626,7 +606,7 @@ class UserSelectionUponLoginHandlerTest {
       throws NotFoundException, InvalidInputException, ConflictException {
     var nin = scenarios.personWithExactlyOneActiveEmployment().nin();
     var cristinId = scenarios.getCristinIdForPerson(nin);
-    var role = persistRoleToDatabase(randomAccessRights());
+    var role = randomDefinedRole();
     var user =
         scenarios.createUsersForAllActiveAffiliations(nin, identityService).stream()
             .map(attempt(created -> addRoleToUser(created, role)))
@@ -689,7 +669,7 @@ class UserSelectionUponLoginHandlerTest {
       throws NotFoundException, InvalidInputException, ConflictException {
     var nin = scenarios.personWithExactlyOneActiveEmployment().nin();
     var cristinId = scenarios.getCristinIdForPerson(nin);
-    var role = persistRoleToDatabase(randomAccessRights());
+    var role = randomDefinedRole();
     var user =
         scenarios.createUsersForAllActiveAffiliations(nin, identityService).stream()
             .map(attempt(created -> addRoleToUser(created, role)))
@@ -1245,7 +1225,7 @@ class UserSelectionUponLoginHandlerTest {
 
   private List<UserDto> createUsersWithRolesForPerson(String nin) {
     return scenarios.createUsersForAllActiveAffiliations(nin, identityService).stream()
-        .map(attempt(user -> addRoleToUser(user, persistRandomRole())))
+        .map(attempt(user -> addRoleToUser(user, randomDefinedRole())))
         .map(Try::orElseThrow)
         .collect(Collectors.toList());
   }
@@ -1254,16 +1234,6 @@ class UserSelectionUponLoginHandlerTest {
     user.setRoles(Set.of(persistRandomRole));
     identityService.updateUser(user);
     return identityService.getUser(user);
-  }
-
-  private RoleDto persistRandomRole() throws InvalidInputException, ConflictException {
-    var newRole =
-        RoleDto.newBuilder()
-            .withRoleName(randomRoleName())
-            .withAccessRights(randomAccessRights())
-            .build();
-    persistRoleIfNotExist(newRole.copy().withRoleName(newRole.getRoleName()).build());
-    return attempt(() -> identityService.getRole(newRole)).orElseThrow();
   }
 
   @Test
@@ -1343,31 +1313,13 @@ class UserSelectionUponLoginHandlerTest {
       throws NotFoundException, InvalidInputException, ConflictException {
     var person =
         scenarios.personWithTwoActiveEmploymentsInDifferentInstitutionsWithoutFeideDomain().nin();
-    var role = persistRandomRole();
-    createUsersWithRolesForPerson(person, role);
-    addAccessRightToExistingRole(role, AccessRight.MANAGE_DEGREE);
+    createUsersWithRolesForPerson(person, randomDefinedRole());
 
     var event = newLoginEvent(person, loginEventType);
     handler.handleRequest(event, context);
 
     var actualAccessRights = extractClaimFromCognitoUpdateRequest(ACCESS_RIGHTS_CLAIM);
     assertThat(actualAccessRights, is(emptyString()));
-  }
-
-  private void addAccessRightToExistingRole(RoleDto role, AccessRight accessRight)
-      throws InvalidInputException, NotFoundException {
-    var accessRights = new HashSet<>(role.getAccessRights());
-    accessRights.add(accessRight);
-    var updatedRole =
-        RoleDto.newBuilder()
-            .withRoleName(role.getRoleName())
-            .withAccessRights(accessRights)
-            .build();
-    updateRole(updatedRole);
-  }
-
-  private void updateRole(RoleDto updatedRole) throws InvalidInputException, NotFoundException {
-    identityService.updateRole(updatedRole);
   }
 
   private List<UserDto> createUsersWithRolesForPerson(String nin, RoleDto role) {
@@ -1382,10 +1334,8 @@ class UserSelectionUponLoginHandlerTest {
       shouldOnlyStoreAccessRightsInCognitoOfCurrentCustomerWhenUserHasSeveralActiveAffiliationsAndActiveCustomer()
           throws NotFoundException, InvalidInputException, ConflictException {
     var person = scenarios.personWithTwoActiveEmploymentsInDifferentInstitutions().nin();
-    var role = persistRandomRole();
-    var users = createUsersWithRolesForPerson(person, role);
+    var users = createUsersWithRolesForPerson(person, definedRole(RoleName.DOI_CURATOR));
     var firstUser = users.stream().findFirst().get();
-    addAccessRightToExistingRole(role, AccessRight.MANAGE_DOI);
     termsAndConditionsService.updateTermsAndConditions(
         firstUser.getCristinId(), TERMS_URI, firstUser.getUsername());
 
@@ -1411,18 +1361,15 @@ class UserSelectionUponLoginHandlerTest {
     var user =
         scenarios.createUsersForAllActiveAffiliations(person, identityService).stream()
             .collect(SingletonCollector.collect());
-    var accessRight = randomElement(AccessRight.values());
-    var role = persistRoleToDatabase(List.of(accessRight));
+    var role = randomDefinedRole();
     assignExistingRoleToUser(user, role);
-    addAccessRightToExistingRole(role, accessRight);
     termsAndConditionsService.updateTermsAndConditions(
         user.getCristinId(), TERMS_URI, user.getUsername());
 
     var event = newLoginEvent(person, loginEventType);
     handler.handleRequest(event, context);
 
-    var actualAccessRights = extractClaimFromCognitoUpdateRequest(ACCESS_RIGHTS_CLAIM);
-    assertThat(actualAccessRights, containsString(accessRight.toPersistedString()));
+    assertThatAccessRightsArePersistedInCognitoEntry(role.getAccessRights());
   }
 
   @ParameterizedTest(
@@ -1491,31 +1438,36 @@ class UserSelectionUponLoginHandlerTest {
   }
 
   @Test
-  void shouldUpdateUsersAccessRightsWhenRoleHasNewAccessRight()
-      throws InvalidInputException, ConflictException, NotFoundException {
+  void shouldReplaceOutdatedAccessRightsInTheEntryWithTheRoleDefinitionsInCode()
+      throws NotFoundException {
     var person = scenarios.personWithExactlyOneActiveEmployment().nin();
-    var approveDoiAccessRight = AccessRight.MANAGE_DOI;
-    var approvePublishAccessRight = AccessRight.MANAGE_PUBLISHING_REQUESTS;
-
     var user =
         scenarios.createUsersForAllActiveAffiliations(person, identityService).stream()
             .collect(SingletonCollector.collect());
-    var role = persistRoleToDatabase(List.of(approveDoiAccessRight));
-    assignExistingRoleToUser(user, role);
-
-    addAccessRightToExistingRole(role, approvePublishAccessRight);
-
+    var outdatedDoiCurator =
+        definedRole(RoleName.DOI_CURATOR)
+            .copy()
+            .withAccessRights(Set.of(AccessRight.MANAGE_DOI, AccessRight.MANAGE_CUSTOMERS))
+            .build();
+    writeEntryDirectly(user.copy().withRoles(Set.of(outdatedDoiCurator)).build());
     termsAndConditionsService.updateTermsAndConditions(
         user.getCristinId(), TERMS_URI, user.getUsername());
 
-    var event = newLoginEvent(person, LoginEventType.FEIDE);
+    var response = handler.handleRequest(newLoginEvent(person, LoginEventType.FEIDE), context);
 
-    var response = handler.handleRequest(event, context);
+    var definedAccessRights =
+        definedRole(RoleName.DOI_CURATOR).getAccessRights().toArray(AccessRight[]::new);
+    assertIdTokenContainsGroupAccessRightClaims(user, response, definedAccessRights);
+    assertUserAccessRightsAreUpdated(user, definedAccessRights);
+  }
 
-    assertIdTokenContainsGroupAccessRightClaims(
-        user, response, approveDoiAccessRight, approvePublishAccessRight);
-
-    assertUserAccessRightsAreUpdated(user, approveDoiAccessRight, approvePublishAccessRight);
+  /** Bypasses the identity service, which would give the roles their rights from code. */
+  private void writeEntryDirectly(UserDto user) {
+    DynamoDbEnhancedClient.builder()
+        .dynamoDbClient(identityServiceDb.getDynamoDbClient())
+        .build()
+        .table(IdentityService.Constants.USERS_AND_ROLES_TABLE, UserDao.TABLE_SCHEMA)
+        .putItem(UserDao.fromUserDto(user));
   }
 
   @Test

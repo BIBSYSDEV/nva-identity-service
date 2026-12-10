@@ -1,4 +1,4 @@
-package no.unit.nva.handlers.data;
+package no.unit.nva.useraccessservice.model;
 
 import static nva.commons.apigateway.AccessRight.MANAGE_ALL_PROJECTS;
 import static nva.commons.apigateway.AccessRight.MANAGE_CHANNEL_CLAIMS;
@@ -20,9 +20,6 @@ import static nva.commons.apigateway.AccessRight.MANAGE_RESOURCE_FILES;
 import static nva.commons.apigateway.AccessRight.SUPPORT;
 
 import java.util.List;
-import no.unit.nva.handlers.RoleSource;
-import no.unit.nva.useraccessservice.model.RoleDto;
-import no.unit.nva.useraccessservice.model.RoleName;
 
 public class DefaultRoleSource implements RoleSource {
 

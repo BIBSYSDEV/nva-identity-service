@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":user-access-commons"))
     runtimeOnly(nvaCatalog.jackson.databind)
     testImplementation(nvaCatalog.assertj.core)
+    testImplementation(nvaCatalog.aws.sdk2.dynamodbenhanced)
     testImplementation(nvaCatalog.aws.sdk2.secrets)
     testImplementation(nvaCatalog.hamcrest)
     testImplementation(nvaCatalog.jackson.core)

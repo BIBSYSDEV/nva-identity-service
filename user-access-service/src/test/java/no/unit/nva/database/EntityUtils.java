@@ -1,10 +1,10 @@
 package no.unit.nva.database;
 
-import static no.unit.nva.testutils.RandomDataGenerator.randomInteger;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;
+import no.unit.nva.RandomUserDataGenerator;
 import no.unit.nva.useraccessservice.exceptions.InvalidEntryInternalException;
 import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.RoleName;
@@ -16,7 +16,7 @@ public final class EntityUtils {
   public static final String SOME_ROLENAME = "SomeRole";
 
   public static RoleDto createRole(RoleName roleName) throws InvalidEntryInternalException {
-    return createRole(roleName, AccessRight.MANAGE_DOI);
+    return RandomUserDataGenerator.definedRole(roleName);
   }
 
   public static RoleDto createRole(RoleName roleName, AccessRight... accessRights) {
@@ -30,6 +30,6 @@ public final class EntityUtils {
   }
 
   public static RoleName randomRoleName() {
-    return RoleName.values()[randomInteger(RoleName.values().length)];
+    return RandomUserDataGenerator.randomRoleName();
   }
 }

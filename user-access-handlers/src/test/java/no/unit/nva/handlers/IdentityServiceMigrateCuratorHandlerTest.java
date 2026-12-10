@@ -1,5 +1,6 @@
 package no.unit.nva.handlers;
 
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.RandomUserDataGenerator.randomCristinOrgId;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
@@ -17,10 +18,10 @@ import no.unit.nva.commons.json.JsonUtils;
 import no.unit.nva.database.IdentityService;
 import no.unit.nva.database.IdentityServiceImpl;
 import no.unit.nva.database.LocalIdentityService;
-import no.unit.nva.handlers.data.DefaultRoleSource;
 import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
+import no.unit.nva.useraccessservice.model.DefaultRoleSource;
 import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
@@ -83,7 +84,7 @@ class IdentityServiceMigrateCuratorHandlerTest {
     var fetchedUser = this.identityService.getUser(user);
 
     assertThat(fetchedUser.getRoles(), hasItem(DefaultRoleSource.PUBLISHING_CURATOR_ROLE));
-    assertThat(fetchedUser.getRoles(), hasItem(roleToKeep));
+    assertThat(fetchedUser.getRoles(), hasItem(definedRole(RoleName.SUPPORT_CURATOR)));
   }
 
   private InputStream createRequest() throws com.fasterxml.jackson.core.JsonProcessingException {
@@ -119,6 +120,6 @@ class IdentityServiceMigrateCuratorHandlerTest {
     var fetchedUser = this.identityService.getUser(user);
 
     assertThat(fetchedUser.getRoles(), not(hasItem(DefaultRoleSource.PUBLISHING_CURATOR_ROLE)));
-    assertThat(fetchedUser.getRoles(), hasItem(roleToKeep));
+    assertThat(fetchedUser.getRoles(), hasItem(definedRole(RoleName.SUPPORT_CURATOR)));
   }
 }

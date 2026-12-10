@@ -1,5 +1,6 @@
 package no.unit.nva.handlers;
 
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.RandomUserDataGenerator.randomCristinOrgId;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleNameButNot;
 import static nva.commons.core.attempt.Try.attempt;
@@ -46,7 +47,7 @@ public class HandlerTest extends LocalIdentityService {
 
   protected UserDto createSampleUser(String username, URI institution, RoleName roleName)
       throws InvalidEntryInternalException {
-    RoleDto someRole = RoleDto.newBuilder().withRoleName(roleName).build();
+    var someRole = definedRole(roleName);
     return UserDto.newBuilder()
         .withUsername(username)
         .withRoles(Collections.singletonList(someRole))
@@ -86,8 +87,7 @@ public class HandlerTest extends LocalIdentityService {
 
   protected UserDto createSampleUser(String username, URI institution)
       throws InvalidEntryInternalException {
-    RoleDto someRole =
-        RoleDto.newBuilder().withRoleName(randomRoleNameButNot(RoleName.APPLICATION_ADMIN)).build();
+    var someRole = definedRole(randomRoleNameButNot(RoleName.APPLICATION_ADMIN));
     return UserDto.newBuilder()
         .withUsername(username)
         .withRoles(Collections.singletonList(someRole))

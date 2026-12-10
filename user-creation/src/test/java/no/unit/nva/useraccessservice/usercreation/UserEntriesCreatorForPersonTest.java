@@ -20,6 +20,11 @@ import static org.hamcrest.collection.IsIterableContainingInOrder.contains;
 import static org.hamcrest.collection.IsIterableWithSize.iterableWithSize;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -47,11 +52,15 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.HttpHeaders;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.core.SingletonCollector;
 import nva.commons.core.attempt.Try;
+import nva.commons.logutils.LogRecorder;
 import nva.commons.secrets.SecretsReader;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @WireMockTest(httpsEnabled = true)
 class UserEntriesCreatorForPersonTest {
@@ -175,6 +184,54 @@ class UserEntriesCreatorForPersonTest {
     var stored = identityService.fetchUserConsistently(username).orElseThrow();
     assertThat(stored.getCristinId(), is(equalTo(person.orElseThrow().getId())));
     assertThat(stored.getInstitutionCristinId(), is(equalTo(customer.getCristinId())));
+  }
+
+  @Test
+  void shouldFindAllOfThePersonsEntriesWithOneIndexQuery() throws ConflictException {
+    var personNin = scenarios.personWithTwoActiveEmploymentsInDifferentInstitutions().nin();
+    var person =
+        personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(personNin)).orElseThrow();
+    var customers = fetchCustomersWithActiveAffiliations(person.getAffiliations());
+    var firstLogin = userCreator.createUsers(new UserCreationContext(person, customers));
+    var countingIdentityService = spy(identityService);
+
+    var secondLogin =
+        new UserEntriesCreatorForPerson(countingIdentityService)
+            .createUsers(new UserCreationContext(person, customers));
+
+    Assertions.assertThat(customers).hasSize(2);
+    Assertions.assertThat(usernames(secondLogin)).isEqualTo(usernames(firstLogin));
+    verify(countingIdentityService, times(1)).getUsersByCristinId(person.getId());
+    verify(countingIdentityService, never()).addUser(any());
+  }
+
+  /** The prefixes sort the other entry before and after the derived one in the index. */
+  @ParameterizedTest
+  @ValueSource(strings = {"!", "~"})
+  void shouldUpdateTheEntryWithTheDerivedUsernameWhenThePersonHasTwoAtACustomer(
+      String usernamePrefix) throws ConflictException {
+    var logRecorder = LogRecorder.forRoot(UserEntriesCreatorForPersonTest.class);
+    var personNin = scenarios.personWithExactlyOneActiveEmployment().nin();
+    var person =
+        personRegistry.fetchPersonByNin(NationalIdentityNumber.fromString(personNin)).orElseThrow();
+    var customers = fetchCustomersWithActiveAffiliations(person.getAffiliations());
+    var customer = customers.iterator().next();
+    var firstLogin = userCreator.createUsers(new UserCreationContext(person, customers));
+    var otherEntry =
+        firstLogin.getFirst().copy().withUsername(usernamePrefix + randomString()).build();
+    identityService.addUser(otherEntry);
+
+    var secondLogin = userCreator.createUsers(new UserCreationContext(person, customers));
+
+    Assertions.assertThat(usernames(secondLogin))
+        .containsExactly(usernameFor(person.getIdentifier(), customer.getCristinId()));
+    Assertions.assertThat(logRecorder.asString())
+        .contains(
+            "more than one entry", person.getId().toString(), customer.getCristinId().toString());
+  }
+
+  private static Set<String> usernames(List<UserDto> users) {
+    return users.stream().map(UserDto::getUsername).collect(Collectors.toSet());
   }
 
   private Set<CustomerDto> fetchCustomersWithActiveAffiliations(List<Affiliation> affiliations) {

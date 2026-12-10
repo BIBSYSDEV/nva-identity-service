@@ -1,11 +1,15 @@
 package no.unit.nva.useraccessservice.usercreation;
 
+import static java.util.Collections.emptyList;
+import static java.util.Objects.nonNull;
+import static java.util.function.Function.identity;
 import static nva.commons.core.attempt.Try.attempt;
 
 import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.customer.model.CustomerDto;
@@ -19,10 +23,13 @@ import no.unit.nva.useraccessservice.usercreation.person.Person;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.paths.UriWrapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class UserEntriesCreatorForPerson {
   public static final RoleDto ROLE_FOR_PEOPLE_WITH_ACTIVE_AFFILIATION =
       RoleDto.newBuilder().withRoleName(RoleName.CREATOR).build();
+  private static final Logger LOGGER = LoggerFactory.getLogger(UserEntriesCreatorForPerson.class);
   private static final String AT = "@";
   private final IdentityService identityService;
 
@@ -60,10 +67,37 @@ public class UserEntriesCreatorForPerson {
   }
 
   private List<UserDto> createOrFetchUserEntriesForPerson(UserCreationContext context) {
+    if (context.getCustomers().isEmpty()) {
+      return emptyList();
+    }
+    var existingEntries = existingEntriesByCustomer(context.getPerson());
     return context.getCustomers().stream()
         .map(customer -> createNewUserObject(customer, context))
-        .map(user -> getExistingUserOrCreateNew(user, context))
+        .map(user -> getExistingUserOrCreateNew(user, context, existingEntries))
         .collect(Collectors.toList());
+  }
+
+  /** The person's entries from one index query, by the customer's Cristin ID. */
+  private Map<URI, UserDto> existingEntriesByCustomer(Person person) {
+    return identityService.getUsersByCristinId(person.getId()).stream()
+        .collect(
+            Collectors.toMap(
+                UserDto::getInstitutionCristinId,
+                identity(),
+                (first, second) -> keepDerivedAndWarn(person, first, second)));
+  }
+
+  /**
+   * Not expected, since a person has one entry per customer, so we want to hear if it happens.
+   * Keeps the entry under the derived username, since the pre-token trigger reads that one.
+   */
+  private static UserDto keepDerivedAndWarn(Person person, UserDto first, UserDto second) {
+    LOGGER.warn(
+        "Person {} has more than one entry at customer {}, updating only one",
+        first.getCristinId(),
+        first.getInstitutionCristinId());
+    var derivedUsername = usernameFor(person.getIdentifier(), first.getInstitutionCristinId());
+    return derivedUsername.equals(second.getUsername()) ? second : first;
   }
 
   private UserDto createNewUserObject(CustomerDto customer, UserCreationContext context) {
@@ -98,11 +132,14 @@ public class UserEntriesCreatorForPerson {
     return personIdentifier + AT + customerIdentifier;
   }
 
-  private UserDto getExistingUserOrCreateNew(UserDto user, UserCreationContext context) {
-    return attempt(() -> fetchUserBasedOnCristinIdentifiers(user, context.getPerson()))
-        .or(() -> fetchLegacyUserWithFeideIdentifier(user, context))
-        .or(() -> addUser(user, context.getPerson()))
-        .orElseThrow();
+  private UserDto getExistingUserOrCreateNew(
+      UserDto user, UserCreationContext context, Map<URI, UserDto> existingEntries) {
+    var existingEntry = existingEntries.get(user.getInstitutionCristinId());
+    return nonNull(existingEntry)
+        ? attempt(() -> updateUserAffiliation(existingEntry, context.getPerson())).orElseThrow()
+        : attempt(() -> fetchLegacyUserWithFeideIdentifier(user, context))
+            .or(() -> addUser(user, context.getPerson()))
+            .orElseThrow();
   }
 
   private UserDto fetchLegacyUserWithFeideIdentifier(
@@ -121,17 +158,7 @@ public class UserEntriesCreatorForPerson {
             .withInstitutionCristinId(userWithUpdatedInformation.getInstitutionCristinId())
             .withAffiliation(affiliation)
             .build();
-    identityService.updateUser(updatedUser);
-
-    return updatedUser;
-  }
-
-  private UserDto fetchUserBasedOnCristinIdentifiers(UserDto user, Person person)
-      throws NotFoundException {
-    var existingUser =
-        identityService.getUserByPersonCristinIdAndCustomerCristinId(
-            user.getCristinId(), user.getInstitutionCristinId());
-    return updateUserAffiliation(existingUser, person);
+    return identityService.updateUser(updatedUser);
   }
 
   private UserDto updateUserAffiliation(UserDto existingUser, Person person)
@@ -149,8 +176,7 @@ public class UserEntriesCreatorForPerson {
    */
   private UserDto addUser(UserDto user, Person person) {
     try {
-      identityService.addUser(user);
-      return user;
+      return identityService.addUser(user);
     } catch (ConflictException e) {
       return identityService
           .fetchUserConsistently(user.getUsername())

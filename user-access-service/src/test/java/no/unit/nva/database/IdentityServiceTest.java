@@ -25,6 +25,10 @@ import static org.hamcrest.core.StringContains.containsString;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.net.URI;
 import java.util.Collection;
@@ -64,6 +68,7 @@ import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ComparisonOperator;
 import software.amazon.awssdk.services.dynamodb.model.Condition;
+import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 class IdentityServiceTest extends LocalIdentityService {
@@ -324,10 +329,32 @@ class IdentityServiceTest extends LocalIdentityService {
         createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, RoleName.DOI_CURATOR);
     UserDto expectedUser = cloneAndAddNewRoleAndViewingScope(existingUser);
 
-    identityService.updateUser(expectedUser);
+    var returnedUser = identityService.updateUser(expectedUser);
     UserDto actualUser = identityService.getUser(expectedUser);
     assertThat(actualUser, is(equalTo(expectedUser)));
     assertThat(actualUser, is(not(sameInstance(expectedUser))));
+    assertThat(returnedUser, is(equalTo(actualUser)));
+  }
+
+  @Test
+  void shouldReturnTheStoredUserWhenNothingChanged() throws Exception {
+    var existingUser =
+        createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, RoleName.DOI_CURATOR);
+
+    var returnedUser = identityService.updateUser(existingUser);
+
+    Assertions.assertThat(returnedUser).isEqualTo(identityService.getUser(existingUser));
+  }
+
+  @Test
+  void shouldNotReadTheEntryBackAfterUpdatingIt() throws Exception {
+    var existingUser = createSampleUserAndAddUserToDb(SOME_USERNAME, SOME_INSTITUTION, null);
+    var countingClient = spy(localDynamo);
+
+    new IdentityServiceImpl(countingClient)
+        .updateUser(existingUser.copy().withGivenName(randomString()).build());
+
+    verify(countingClient, times(1)).getItem(any(GetItemRequest.class));
   }
 
   private UserDto cloneAndAddNewRoleAndViewingScope(UserDto existingUser)

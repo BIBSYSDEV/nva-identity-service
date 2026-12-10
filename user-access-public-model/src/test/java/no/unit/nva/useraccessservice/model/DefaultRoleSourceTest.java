@@ -18,12 +18,14 @@ import static nva.commons.apigateway.AccessRight.MANAGE_RESOURCES_ALL;
 import static nva.commons.apigateway.AccessRight.MANAGE_RESOURCES_STANDARD;
 import static nva.commons.apigateway.AccessRight.MANAGE_RESOURCE_FILES;
 import static nva.commons.apigateway.AccessRight.SUPPORT;
+import static nva.commons.core.attempt.Try.attempt;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.collection.IsIterableContainingInAnyOrder.containsInAnyOrder;
 
+import java.util.Arrays;
 import java.util.List;
 import nva.commons.core.SingletonCollector;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 public class DefaultRoleSourceTest {
@@ -146,24 +148,21 @@ public class DefaultRoleSourceTest {
         containsInAnyOrder(MANAGE_CLINICAL_TRIALS_ALL, MANAGE_ALL_PROJECTS));
   }
 
+  /** Writing an entry drops a role without a definition, so a new role needs one. */
   @Test
-  void shouldReturnExpectedNumberOfRoles() {
-    var expectedNumberOfRoles =
-        List.of(
-                RoleName.CREATOR,
-                RoleName.NVI_CURATOR,
-                RoleName.DOI_CURATOR,
-                RoleName.SUPPORT_CURATOR,
-                RoleName.PUBLISHING_CURATOR,
-                RoleName.THESIS_CURATOR,
-                RoleName.EMBARGO_THESIS_CURATOR,
-                RoleName.INTERNAL_IMPORTER,
-                RoleName.INSTITUTION_ADMIN,
-                RoleName.APPLICATION_ADMIN,
-                RoleName.EDITOR,
-                RoleName.CLINICAL_TRIAL_ADMIN)
-            .size();
+  void shouldDefineEveryRoleThatIsNotDeprecated() {
+    var definedRoles = roleSource.roles().stream().map(RoleDto::getRoleName).toList();
 
-    assertThat(roleSource.roles(), hasSize(expectedNumberOfRoles));
+    Assertions.assertThat(definedRoles).containsExactlyInAnyOrderElementsOf(rolesNotDeprecated());
+  }
+
+  private static List<RoleName> rolesNotDeprecated() {
+    return Arrays.stream(RoleName.values()).filter(role -> !isDeprecated(role)).toList();
+  }
+
+  private static boolean isDeprecated(RoleName role) {
+    return attempt(() -> RoleName.class.getField(role.name()))
+        .orElseThrow()
+        .isAnnotationPresent(Deprecated.class);
   }
 }

@@ -84,16 +84,20 @@ public class UserEntriesCreatorForPerson {
             Collectors.toMap(
                 UserDto::getInstitutionCristinId,
                 identity(),
-                (first, second) -> keepAndWarn(first)));
+                (first, second) -> keepDerivedAndWarn(person, first, second)));
   }
 
-  /** Not expected, since a person has one entry per customer, so we want to hear if it happens. */
-  private static UserDto keepAndWarn(UserDto entry) {
+  /**
+   * Not expected, since a person has one entry per customer, so we want to hear if it happens.
+   * Keeps the entry under the derived username, since the pre-token trigger reads that one.
+   */
+  private static UserDto keepDerivedAndWarn(Person person, UserDto first, UserDto second) {
     LOGGER.warn(
-        "Person {} has more than one entry at customer {}, updating one of them",
-        entry.getCristinId(),
-        entry.getInstitutionCristinId());
-    return entry;
+        "Person {} has more than one entry at customer {}, updating only one",
+        first.getCristinId(),
+        first.getInstitutionCristinId());
+    var derivedUsername = usernameFor(person.getIdentifier(), first.getInstitutionCristinId());
+    return derivedUsername.equals(second.getUsername()) ? second : first;
   }
 
   private UserDto createNewUserObject(CustomerDto customer, UserCreationContext context) {
@@ -172,8 +176,7 @@ public class UserEntriesCreatorForPerson {
    */
   private UserDto addUser(UserDto user, Person person) {
     try {
-      identityService.addUser(user);
-      return user;
+      return identityService.addUser(user);
     } catch (ConflictException e) {
       return identityService
           .fetchUserConsistently(user.getUsername())

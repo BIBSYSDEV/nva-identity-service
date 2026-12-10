@@ -59,6 +59,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @WireMockTest(httpsEnabled = true)
 class UserEntriesCreatorForPersonTest {
@@ -203,8 +205,11 @@ class UserEntriesCreatorForPersonTest {
     verify(countingIdentityService, never()).addUser(any());
   }
 
-  @Test
-  void shouldUpdateOneEntryAndWarnWhenThePersonHasTwoEntriesAtACustomer() throws ConflictException {
+  /** The prefixes sort the other entry before and after the derived one in the index. */
+  @ParameterizedTest
+  @ValueSource(strings = {"!", "~"})
+  void shouldUpdateTheEntryWithTheDerivedUsernameWhenThePersonHasTwoAtACustomer(
+      String usernamePrefix) throws ConflictException {
     var logRecorder = LogRecorder.forRoot(UserEntriesCreatorForPersonTest.class);
     var personNin = scenarios.personWithExactlyOneActiveEmployment().nin();
     var person =
@@ -212,14 +217,14 @@ class UserEntriesCreatorForPersonTest {
     var customers = fetchCustomersWithActiveAffiliations(person.getAffiliations());
     var customer = customers.iterator().next();
     var firstLogin = userCreator.createUsers(new UserCreationContext(person, customers));
-    var secondEntry = firstLogin.getFirst().copy().withUsername(randomString()).build();
-    identityService.addUser(secondEntry);
+    var otherEntry =
+        firstLogin.getFirst().copy().withUsername(usernamePrefix + randomString()).build();
+    identityService.addUser(otherEntry);
 
     var secondLogin = userCreator.createUsers(new UserCreationContext(person, customers));
 
     Assertions.assertThat(usernames(secondLogin))
-        .hasSize(1)
-        .containsAnyOf(firstLogin.getFirst().getUsername(), secondEntry.getUsername());
+        .containsExactly(usernameFor(person.getIdentifier(), customer.getCristinId()));
     Assertions.assertThat(logRecorder.asString())
         .contains(
             "more than one entry", person.getId().toString(), customer.getCristinId().toString());

@@ -6,18 +6,11 @@ import static nva.commons.core.attempt.Try.attempt;
 import com.amazonaws.services.lambda.runtime.Context;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.util.Optional;
-import java.util.stream.Collectors;
 import no.unit.nva.customer.model.ApplicationDomain;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.database.IdentityService;
-import no.unit.nva.handlers.models.RoleList;
-import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.model.ClientDto;
-import no.unit.nva.useraccessservice.model.DefaultRoleSource;
-import no.unit.nva.useraccessservice.model.RoleDto;
-import no.unit.nva.useraccessservice.model.RoleSource;
 import nva.commons.apigateway.ApiGatewayHandler;
 import nva.commons.apigateway.RequestInfo;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
@@ -28,7 +21,7 @@ import nva.commons.core.JacocoGenerated;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList> {
+public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, Void> {
 
   public static final URI SIKT_CRISTIN_ID =
       URI.create(new Environment().readEnv("SIKT_CRISTIN_ID"));
@@ -39,26 +32,17 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
   private static final Logger logger = LoggerFactory.getLogger(IdentityServiceInitHandler.class);
   private final IdentityService identityService;
   private final CustomerService customerService;
-  private final RoleSource roleSource;
 
   @JacocoGenerated
   public IdentityServiceInitHandler() {
-    this(
-        IdentityService.defaultIdentityService(),
-        defaultCustomerService(),
-        new DefaultRoleSource(),
-        new Environment());
+    this(IdentityService.defaultIdentityService(), defaultCustomerService(), new Environment());
   }
 
   public IdentityServiceInitHandler(
-      IdentityService identityService,
-      CustomerService customerService,
-      RoleSource roleSource,
-      Environment environment) {
+      IdentityService identityService, CustomerService customerService, Environment environment) {
     super(Void.class, environment);
     this.identityService = identityService;
     this.customerService = customerService;
-    this.roleSource = roleSource;
   }
 
   @Override
@@ -68,20 +52,11 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
   }
 
   @Override
-  protected RoleList processInput(Void input, RequestInfo requestInfo, Context context)
+  protected Void processInput(Void input, RequestInfo requestInfo, Context context)
       throws NotFoundException {
-    var defaultRoles =
-        roleSource.roles().stream()
-            .map(attempt(this::addOrUpdateRole))
-            .map(attempt -> attempt.toOptional(fail -> logError(fail.getException())))
-            .flatMap(Optional::stream)
-            .collect(Collectors.toSet());
-
     var sikt = createDefaultCustomer();
-
     addSiktBackendClientUser(sikt);
-
-    return new RoleList(defaultRoles);
+    return null;
   }
 
   private void addSiktBackendClientUser(CustomerDto sikt) {
@@ -139,22 +114,7 @@ public class IdentityServiceInitHandler extends ApiGatewayHandler<Void, RoleList
   }
 
   @Override
-  protected Integer getSuccessStatusCode(Void input, RoleList output) {
+  protected Integer getSuccessStatusCode(Void input, Void output) {
     return HttpURLConnection.HTTP_OK;
-  }
-
-  private void logError(Exception exception) {
-    logger.warn(exception.getMessage());
-  }
-
-  private RoleDto addOrUpdateRole(RoleDto role) throws InvalidInputException, NotFoundException {
-    try {
-      identityService.addRole(role);
-      logger.info("Added role: {}", role);
-    } catch (ConflictException e) {
-      identityService.updateRole(role);
-      logger.info("Updated role: {}", role);
-    }
-    return role;
   }
 }

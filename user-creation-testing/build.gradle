@@ -3,9 +3,7 @@ plugins {
 }
 
 dependencies {
-    api(nvaLibs.apigateway)
     api(project(":customer-commons"))
-    api(project(":user-access-commons"))
     api(project(":user-access-public-model"))
     api(project(":user-access-service"))
     api(project(":user-creation"))
@@ -14,6 +12,7 @@ dependencies {
     implementation(nvaLibs.core)
     implementation(nvaLibs.json)
     implementation(nvaLibs.testutils)
+    implementation(project(":user-access-commons"))
     implementation(project(":user-access-testing"))
 }
 

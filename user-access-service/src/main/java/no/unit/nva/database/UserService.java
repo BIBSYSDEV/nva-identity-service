@@ -23,8 +23,6 @@ import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
 import nva.commons.core.SingletonCollector;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbIndex;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
@@ -36,11 +34,8 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 public class UserService extends DatabaseSubService {
 
   public static final String USER_NOT_FOUND_MESSAGE = "Could not find user with username: ";
-  public static final String GET_USER_DEBUG_MESSAGE = "Getting user: ";
-  public static final String ADD_USER_DEBUG_MESSAGE = "Adding user: ";
   public static final String USER_ALREADY_EXISTS_ERROR_MESSAGE = "User already exists: ";
   public static final URI EMPTY_CRISTIN_ORG_ID = null;
-  private static final Logger logger = LoggerFactory.getLogger(UserService.class);
 
   /** Every entry the Lambda writes shares these, so the map and access rights are immutable. */
   private static final Map<RoleName, RoleDb> ROLE_DEFINITIONS =
@@ -78,10 +73,6 @@ public class UserService extends DatabaseSubService {
   }
 
   private Optional<UserDto> getUserAsOptional(UserDto queryObject) {
-    if (logger.isDebugEnabled()) {
-      logger.debug(GET_USER_DEBUG_MESSAGE + convertToStringOrWriteErrorMessage(queryObject));
-    }
-
     UserDto searchResult = attemptToFetchObject(queryObject);
     return Optional.ofNullable(searchResult);
   }
@@ -138,10 +129,6 @@ public class UserService extends DatabaseSubService {
    * @throws ConflictException when the entry exists.
    */
   public UserDto addUser(UserDto user) throws ConflictException {
-    if (logger.isDebugEnabled()) {
-      logger.debug(ADD_USER_DEBUG_MESSAGE + convertToStringOrWriteErrorMessage(user));
-    }
-
     checkUserDoesNotAlreadyExist(user);
     UserDao databaseEntryWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(user));
     table.putItem(databaseEntryWithSyncedRoles);

@@ -16,14 +16,10 @@ import java.util.stream.Stream;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.CustomerService;
 import no.unit.nva.database.IdentityService;
-import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
-import no.unit.nva.useraccessservice.model.RoleDto;
-import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.model.ViewingScope;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinAffiliation;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.model.CristinPerson;
-import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.core.Environment;
 
 public class AuthenticationScenarios {
@@ -33,20 +29,10 @@ public class AuthenticationScenarios {
   private final Map<String, List<CustomerDto>> personNinToCustomers;
 
   public AuthenticationScenarios(
-      MockPersonRegistry personRegistry,
-      CustomerService customerService,
-      IdentityService identityService)
-      throws InvalidInputException, ConflictException {
+      MockPersonRegistry personRegistry, CustomerService customerService) {
     this.personRegistry = personRegistry;
     this.customerService = customerService;
     this.personNinToCustomers = new ConcurrentHashMap<>();
-    addCreatorRoleToIdentityService(identityService);
-  }
-
-  private void addCreatorRoleToIdentityService(IdentityService identityService)
-      throws InvalidInputException, ConflictException {
-    var creatorRole = RoleDto.newBuilder().withRoleName(RoleName.CREATOR).build();
-    identityService.addRole(creatorRole);
   }
 
   public MockedPersonData personWithTwoActiveEmploymentsInDifferentInstitutions() {

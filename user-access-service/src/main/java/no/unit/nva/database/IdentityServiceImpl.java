@@ -9,13 +9,11 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import no.unit.nva.events.models.ScanDatabaseRequestV2;
 import no.unit.nva.useraccessservice.dao.UserDao;
-import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.interfaces.Typed;
 import no.unit.nva.useraccessservice.internals.UserScanResult;
 import no.unit.nva.useraccessservice.model.ClientDto;
 import no.unit.nva.useraccessservice.model.IdentityLink;
 import no.unit.nva.useraccessservice.model.LinkedPerson;
-import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -29,7 +27,6 @@ public class IdentityServiceImpl implements IdentityService {
 
   private final UserService userService;
   private final ExternalClientService externalClientService;
-  private final RoleService roleService;
   private final LinkService linkService;
   private final DynamoDbClient dynamoDbClient;
 
@@ -40,7 +37,6 @@ public class IdentityServiceImpl implements IdentityService {
 
   public IdentityServiceImpl(DynamoDbClient dynamoDbClient) {
     super();
-    this.roleService = new RoleService(dynamoDbClient);
     this.externalClientService = new ExternalClientService(dynamoDbClient);
     this.userService = new UserService(dynamoDbClient);
     this.linkService = new LinkService(dynamoDbClient);
@@ -68,23 +64,8 @@ public class IdentityServiceImpl implements IdentityService {
   }
 
   @Override
-  public void addRole(RoleDto roleDto) throws ConflictException, InvalidInputException {
-    this.roleService.addRole(roleDto);
-  }
-
-  @Override
-  public void updateRole(RoleDto roleDto) throws NotFoundException, InvalidInputException {
-    this.roleService.updateRole(roleDto);
-  }
-
-  @Override
   public UserDto updateUser(UserDto user) throws NotFoundException {
     return this.userService.updateUser(user);
-  }
-
-  @Override
-  public RoleDto getRole(RoleDto queryObject) throws NotFoundException {
-    return this.roleService.getRole(queryObject);
   }
 
   // This method belongs to the UserService, but because it uses the client and not the Table,

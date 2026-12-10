@@ -6,13 +6,11 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import no.unit.nva.events.models.ScanDatabaseRequestV2;
-import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.internals.UserScanResult;
 import no.unit.nva.useraccessservice.model.ClientDto;
 import no.unit.nva.useraccessservice.model.IdentityLink;
 import no.unit.nva.useraccessservice.model.LinkedIdentity;
 import no.unit.nva.useraccessservice.model.LinkedPerson;
-import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -41,13 +39,7 @@ public interface IdentityService {
 
   UserDto addUser(UserDto user) throws ConflictException;
 
-  void addRole(RoleDto roleDto) throws ConflictException, InvalidInputException;
-
-  void updateRole(RoleDto roleDto) throws InvalidInputException, NotFoundException;
-
   UserDto updateUser(UserDto user) throws NotFoundException;
-
-  RoleDto getRole(RoleDto input) throws NotFoundException;
 
   UserScanResult fetchOnePageOfUsers(ScanDatabaseRequestV2 scanRequest);
 

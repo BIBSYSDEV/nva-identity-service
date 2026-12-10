@@ -195,7 +195,7 @@ class UserSelectionUponLoginHandlerTest {
         new MockPersonRegistry(
             cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
 
-    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
+    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService);
     cognitoClient = new FakeCognito();
     var environment = mock(Environment.class);
     when(environment.readEnv(TERMS_TABLE_NAME_ENV)).thenReturn(TERMS_TABLE);

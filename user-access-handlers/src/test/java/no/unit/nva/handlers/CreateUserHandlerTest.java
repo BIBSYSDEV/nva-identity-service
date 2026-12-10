@@ -127,8 +127,7 @@ class CreateUserHandlerTest extends HandlerTest {
         new MockPersonRegistry(
             cristinUsername, cristinPassword, cristinBaseUri, DEFAULT_REQUEST_HEADERS);
 
-    this.scenarios =
-        new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
+    this.scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService);
 
     personRegistry = registryWith(customerService);
 

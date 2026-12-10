@@ -41,12 +41,9 @@ import java.util.Base64;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.service.impl.DynamoDBCustomerService;
 import no.unit.nva.customer.testing.LocalCustomerServiceDatabase;
-import no.unit.nva.database.IdentityService;
-import no.unit.nva.database.LocalIdentityService;
 import no.unit.nva.stubs.FakeSecretsManagerClient;
 import no.unit.nva.stubs.WiremockHttpClient;
 import no.unit.nva.useraccessservice.constants.ServiceConstants;
-import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.AuthenticationScenarios;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.MockPersonRegistry;
 import no.unit.nva.useraccessservice.usercreation.person.Affiliation;
@@ -58,7 +55,6 @@ import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.Iden
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceMissingRequiredFieldsException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceRedirectException;
 import no.unit.nva.useraccessservice.usercreation.person.cristin.exceptions.IdentityServiceUnavailableException;
-import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.logutils.LogRecorder;
 import nva.commons.secrets.SecretsReader;
 import org.assertj.core.api.Assertions;
@@ -81,17 +77,14 @@ class CristinPersonRegistryTest {
   private FakeSecretsManagerClient secretsManagerClient;
   private AuthenticationScenarios scenarios;
   private LocalCustomerServiceDatabase customerServiceDatabase;
-  private LocalIdentityService identityServiceDatabase;
-  private IdentityService identityService;
   private DynamoDBCustomerService customerService;
   private MockPersonRegistry mockPersonRegistry;
   private String cristinUsername;
   private String cristinPassword;
 
   @BeforeEach
-  void beforeEach(WireMockRuntimeInfo wireMockRuntimeInfo)
-      throws InvalidInputException, ConflictException {
-    setupCustomerAndIdentityService();
+  void beforeEach(WireMockRuntimeInfo wireMockRuntimeInfo) {
+    setupCustomerService();
     cristinUsername = randomString();
     cristinPassword = randomString();
     secretsManagerClient = new FakeSecretsManagerClient();
@@ -112,21 +105,18 @@ class CristinPersonRegistryTest {
     this.mockPersonRegistry =
         new MockPersonRegistry(
             cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
-    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
+    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService);
   }
 
-  private void setupCustomerAndIdentityService() {
+  private void setupCustomerService() {
     customerServiceDatabase = new LocalCustomerServiceDatabase();
     customerServiceDatabase.setupDatabase();
-    identityServiceDatabase = new LocalIdentityService();
-    identityService = identityServiceDatabase.createDatabaseServiceUsingLocalStorage();
     customerService = new DynamoDBCustomerService(customerServiceDatabase.getDynamoClient());
   }
 
   @AfterEach
   void afterEach() {
     customerServiceDatabase.deleteDatabase();
-    identityServiceDatabase.closeDB();
   }
 
   @Test

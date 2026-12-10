@@ -37,8 +37,6 @@ public interface IdentityService {
   /** Fetches a user by username with a strongly consistent read. */
   Optional<UserDto> fetchUserConsistently(String username);
 
-  List<UserDto> listAllUsers();
-
   List<UserDto> listUsers(URI institutionId);
 
   UserDto addUser(UserDto user) throws ConflictException;

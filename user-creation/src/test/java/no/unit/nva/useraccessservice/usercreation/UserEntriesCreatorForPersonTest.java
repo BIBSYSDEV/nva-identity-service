@@ -1,9 +1,9 @@
 package no.unit.nva.useraccessservice.usercreation;
 
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTER_BYPASS_HEADER_VALUE;
-import static no.unit.nva.useraccessservice.usercreation.UserEntriesCreatorForPerson.ROLE_FOR_PEOPLE_WITH_ACTIVE_AFFILIATION;
 import static no.unit.nva.useraccessservice.usercreation.UserEntriesCreatorForPerson.usernameFor;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_CREDENTIALS_SECRET_NAME;
 import static no.unit.nva.useraccessservice.usercreation.person.cristin.CristinPersonRegistry.CRISTIN_PASSWORD_SECRET_KEY;
@@ -42,6 +42,7 @@ import no.unit.nva.stubs.FakeSecretsManagerClient;
 import no.unit.nva.stubs.WiremockHttpClient;
 import no.unit.nva.useraccessservice.constants.ServiceConstants;
 import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
+import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.AuthenticationScenarios;
 import no.unit.nva.useraccessservice.userceation.testing.cristin.MockPersonRegistry;
@@ -363,8 +364,7 @@ class UserEntriesCreatorForPersonTest {
     var userCreationContext = new UserCreationContext(person, customers);
     var actualUser =
         userCreator.createUsers(userCreationContext).stream().collect(SingletonCollector.collect());
-    var defaultRoles = actualUser.getRoles();
-    assertThat(defaultRoles, contains(ROLE_FOR_PEOPLE_WITH_ACTIVE_AFFILIATION));
+    Assertions.assertThat(actualUser.getRoles()).containsExactly(definedRole(RoleName.CREATOR));
   }
 
   @Test

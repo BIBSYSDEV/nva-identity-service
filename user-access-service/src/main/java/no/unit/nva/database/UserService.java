@@ -47,7 +47,7 @@ public class UserService extends DatabaseSubService {
   public static final URI EMPTY_CRISTIN_ORG_ID = null;
   private static final Logger logger = LoggerFactory.getLogger(UserService.class);
 
-  /** Every user entry the Lambda writes shares these, so their access rights are immutable. */
+  /** Every entry the Lambda writes shares these, so the map and access rights are immutable. */
   private static final Map<RoleName, RoleDb> ROLE_DEFINITIONS =
       new DefaultRoleSource()
           .roles().stream()
@@ -56,7 +56,7 @@ public class UserService extends DatabaseSubService {
                       .withName(role.getRoleName())
                       .withAccessRights(Set.copyOf(role.getAccessRights()))
                       .build())
-              .collect(Collectors.toMap(RoleDb::getName, identity()));
+              .collect(Collectors.toUnmodifiableMap(RoleDb::getName, identity()));
 
   private final DynamoDbTable<UserDao> table;
   private final DynamoDbIndex<UserDao> cristinCredentialsIndex;

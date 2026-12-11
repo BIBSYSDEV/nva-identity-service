@@ -61,7 +61,7 @@ public class UpdateViewingScopeHandlerTest extends HandlerTest {
   }
 
   private UserDto addSampleUserToDb() throws ConflictException {
-    var sampleUser = createSampleUserAndInsertUserRoles();
+    var sampleUser = createSampleUser();
     databaseService.addUser(sampleUser);
     return sampleUser;
   }
@@ -91,7 +91,7 @@ public class UpdateViewingScopeHandlerTest extends HandlerTest {
 
   @Test
   void shouldReturnNotFoundWhenUsernameDoesNotExist() throws IOException {
-    var sampleUser = createSampleUserAndInsertUserRoles();
+    var sampleUser = createSampleUser();
     var request = createUpdateViewingScopeRequest(sampleUser, randomViewingScope());
     var response = sendRequest(request, Problem.class);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_NOT_FOUND)));

@@ -7,7 +7,7 @@ dependencies {
     api(nvaCatalog.jackson.databind)
     api(nvaLibs.apigateway)
     api(nvaLibs.json)
-    compileOnly(project(":user-access-commons"))
+    api(project(":user-access-commons"))
     implementation(nvaLibs.core)
     implementation(project(':json-config'))
     testImplementation(nvaCatalog.assertj.core)
@@ -16,7 +16,6 @@ dependencies {
     testImplementation(nvaCatalog.junit.jupiter.api)
     testImplementation(nvaCatalog.junit.jupiter.params)
     testImplementation(nvaLibs.testutils)
-    testImplementation(project(":user-access-commons"))
     testImplementation(project(":user-access-testing"))
 }
 

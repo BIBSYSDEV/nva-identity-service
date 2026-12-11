@@ -105,7 +105,7 @@ class UserEntriesCreatorForPersonTest {
             defaultRequestHeaders,
             new SecretsReader(secretsManagerClient),
             customerService);
-    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
+    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService);
 
     userCreator = new UserEntriesCreatorForPerson(identityService);
   }

@@ -6,15 +6,12 @@ import static no.unit.nva.RandomUserDataGenerator.randomCristinOrgId;
 import static no.unit.nva.RandomUserDataGenerator.randomViewingScope;
 import static no.unit.nva.database.EntityUtils.createRole;
 import static no.unit.nva.database.EntityUtils.randomRoleName;
-import static no.unit.nva.database.RoleService.ROLE_ALREADY_EXISTS_ERROR_MESSAGE;
-import static no.unit.nva.database.RoleService.ROLE_NOT_FOUND_MESSAGE;
 import static no.unit.nva.database.UserService.USER_ALREADY_EXISTS_ERROR_MESSAGE;
 import static no.unit.nva.database.UserService.USER_NOT_FOUND_MESSAGE;
 import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValues;
 import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
-import static nva.commons.core.attempt.Try.attempt;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
@@ -33,7 +30,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.net.URI;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +53,6 @@ import nva.commons.apigateway.AccessRight;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
-import nva.commons.logutils.LogRecorder;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -84,7 +79,7 @@ class IdentityServiceTest extends LocalIdentityService {
   private static final URI SOME_INSTITUTION = randomCristinOrgId();
   private static final URI SOME_OTHER_INSTITUTION = randomCristinOrgId();
   private IdentityService identityService;
-  private DynamoDbTable<RoleDb> rolesTable;
+  private DynamoDbTable<RoleDb> roleRowsTable;
   private DynamoDbTable<UserDao> usersTable;
 
   private static List<RoleDb> createSampleRoles() {
@@ -107,72 +102,8 @@ class IdentityServiceTest extends LocalIdentityService {
     identityService = createDatabaseServiceUsingLocalStorage();
     DynamoDbEnhancedClient enhancedClient =
         DynamoDbEnhancedClient.builder().dynamoDbClient(localDynamo).build();
-    rolesTable = enhancedClient.table(Constants.USERS_AND_ROLES_TABLE, RoleDb.TABLE_SCHEMA);
+    roleRowsTable = enhancedClient.table(Constants.USERS_AND_ROLES_TABLE, RoleDb.TABLE_SCHEMA);
     usersTable = enhancedClient.table(Constants.USERS_AND_ROLES_TABLE, UserDao.TABLE_SCHEMA);
-  }
-
-  @DisplayName(
-      "getRole() throws NotFoundException when the role-name does not exist in the database")
-  @Test
-  void databaseServiceThrowsNotFoundExceptionWhenRoleNameDoesNotExist()
-      throws InvalidEntryInternalException {
-    RoleDto queryObject = createRole(EntityUtils.randomRoleName());
-    Executable action = () -> identityService.getRole(queryObject);
-
-    NotFoundException exception = assertThrows(NotFoundException.class, action);
-    assertThat(exception.getMessage(), containsString(ROLE_NOT_FOUND_MESSAGE));
-  }
-
-  @DisplayName("addRole() inserts valid role")
-  @Test
-  void addRoleInsertsValidItemInDatabase()
-      throws InvalidEntryInternalException,
-          NotFoundException,
-          InvalidInputException,
-          ConflictException {
-    RoleDto insertedUser = createSampleRoleAndAddToDb(randomRoleName());
-    RoleDto savedUser = identityService.getRole(insertedUser);
-
-    assertThat(insertedUser, doesNotHaveEmptyValues());
-    assertThat(savedUser, is(equalTo(insertedUser)));
-  }
-
-  private RoleDto createSampleRoleAndAddToDb(RoleName roleName)
-      throws InvalidEntryInternalException, InvalidInputException, ConflictException {
-    RoleDto roleDto = createRole(roleName);
-    identityService.addRole(roleDto);
-
-    return roleDto;
-  }
-
-  @DisplayName("addRole() throws Exception when trying to save role without name")
-  @Test
-  void addRoleShouldNotSaveUserWithoutUsername() throws InvalidEntryInternalException {
-    RoleDto illegalRole = createIllegalRole();
-    Executable illegalAction = () -> identityService.addRole(illegalRole);
-    InvalidInputException exception = assertThrows(InvalidInputException.class, illegalAction);
-    assertThat(exception.getMessage(), containsString(RoleDto.MISSING_ROLE_NAME_ERROR));
-  }
-
-  private RoleDto createIllegalRole() throws InvalidEntryInternalException {
-    RoleDto illegalRole = createRole(randomRoleName());
-    illegalRole.setRoleName(null);
-    return illegalRole;
-  }
-
-  @DisplayName("addRole() throws ConflictException when trying to save user with existing username")
-  @Test
-  void addRoleThrowsConflictExceptionWhenTryingToSaveAlreadyExistingUser()
-      throws InvalidEntryInternalException, InvalidInputException, ConflictException {
-
-    var conflictingRoleName = EntityUtils.randomRoleName();
-    createSampleRoleAndAddToDb(conflictingRoleName);
-
-    RoleDto conflictingRole = createRole(conflictingRoleName);
-
-    Executable action = () -> identityService.addRole(conflictingRole);
-    ConflictException exception = assertThrows(ConflictException.class, action);
-    assertThat(exception.getMessage(), containsString(ROLE_ALREADY_EXISTS_ERROR_MESSAGE));
   }
 
   @DisplayName("getUser() returns non empty user when username exists in database")
@@ -197,21 +128,9 @@ class IdentityServiceTest extends LocalIdentityService {
           NotFoundException,
           InvalidInputException {
     var userDto = createSampleUser(username, institution, roleName);
-    var roles = userDto.getRoles();
-    addRolesIfTheyDoNotExist(roles);
     identityService.addUser(userDto);
 
     return identityService.getUser(userDto);
-  }
-
-  private void addRolesIfTheyDoNotExist(Collection<RoleDto> roles)
-      throws InvalidInputException, ConflictException {
-    for (var role : roles) {
-      var fetchRole = attempt(() -> identityService.getRole(role));
-      if (fetchRole.isFailure()) {
-        identityService.addRole(role);
-      }
-    }
   }
 
   private UserDto createSampleUser(String username, URI institution, RoleName roleName)
@@ -295,7 +214,7 @@ class IdentityServiceTest extends LocalIdentityService {
 
   @Test
   void shouldTakeTheAccessRightsOfRolesFromCodeAndNotFromTheirRows() throws Exception {
-    identityService.addRole(createRole(RoleName.DOI_CURATOR, AccessRight.MANAGE_CUSTOMERS));
+    storeStaleRoleRow(RoleName.DOI_CURATOR, AccessRight.MANAGE_CUSTOMERS);
     var userWithRoleNamesOnly =
         createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null)
             .copy()
@@ -311,7 +230,7 @@ class IdentityServiceTest extends LocalIdentityService {
   @Test
   @SuppressWarnings("deprecation")
   void shouldDropARoleThatHasNoDefinitionInCode() throws Exception {
-    identityService.addRole(createRole(RoleName.DEPRECATED_CURATOR, AccessRight.SUPPORT));
+    storeStaleRoleRow(RoleName.DEPRECATED_CURATOR, AccessRight.SUPPORT);
     var userWithDeprecatedRole =
         createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null)
             .copy()
@@ -327,6 +246,12 @@ class IdentityServiceTest extends LocalIdentityService {
 
   private static RoleDto roleNamed(RoleName roleName) {
     return RoleDto.newBuilder().withRoleName(roleName).build();
+  }
+
+  /** Writes a role row like those that remain in deployed tables, which the service must ignore. */
+  private void storeStaleRoleRow(RoleName roleName, AccessRight accessRight) {
+    roleRowsTable.putItem(
+        RoleDb.newBuilder().withName(roleName).withAccessRights(Set.of(accessRight)).build());
   }
 
   @DisplayName("updateUser() updates existing user with input user when input user is valid")
@@ -399,7 +324,6 @@ class IdentityServiceTest extends LocalIdentityService {
     var viewingScope =
         ViewingScope.create(Set.of(randomCristinOrgId()), Set.of(randomCristinOrgId()));
 
-    identityService.addRole(someOtherRole);
     return existingUser
         .copy()
         .withRoles(Collections.singletonList(someOtherRole))
@@ -456,41 +380,6 @@ class IdentityServiceTest extends LocalIdentityService {
   }
 
   @Test
-  void roleDbWithAccessRightsIsSavedInDatabase() throws InvalidEntryInternalException {
-    var accessRights = Set.of(AccessRight.MANAGE_DOI, AccessRight.MANAGE_CUSTOMERS);
-
-    RoleDb roleWithAccessRights =
-        RoleDb.newBuilder().withAccessRights(accessRights).withName(randomRoleName()).build();
-
-    rolesTable.putItem(roleWithAccessRights);
-
-    var savedRole = fetchRoleDirectlyFromTable(roleWithAccessRights);
-    assertThat(savedRole, is(equalTo(roleWithAccessRights)));
-  }
-
-  private RoleDb fetchRoleDirectlyFromTable(RoleDb roleWithAccessRights) {
-    return rolesTable.getItem(
-        Key.builder()
-            .partitionValue(roleWithAccessRights.getPrimaryKeyHashKey())
-            .sortValue(roleWithAccessRights.getPrimaryKeyRangeKey())
-            .build());
-  }
-
-  @DisplayName("getRole() returns non empty role when role-name exists in database")
-  @Test
-  void databaseServiceReturnsNonEmptyRoleWhenRoleNameExistsInDatabase()
-      throws InvalidEntryInternalException,
-          NotFoundException,
-          InvalidInputException,
-          ConflictException {
-    RoleDto insertedRole = createSampleRoleAndAddToDb(randomRoleName());
-    RoleDto savedRole = identityService.getRole(insertedRole);
-
-    assertThat(insertedRole, doesNotHaveEmptyValues());
-    assertThat(savedRole, is(equalTo(insertedRole)));
-  }
-
-  @Test
   void addUserInsertsValidItemInDatabase()
       throws InvalidEntryInternalException,
           ConflictException,
@@ -523,7 +412,6 @@ class IdentityServiceTest extends LocalIdentityService {
   void updateUserUpdatesAssignsCorrectVersionOfRoleInUser()
       throws ConflictException, NotFoundException, InvalidInputException {
     RoleDto existingRole = createRole(randomRoleName());
-    identityService.addRole(existingRole);
 
     UserDto existingUser = createUserWithRole(SOME_USERNAME, SOME_INSTITUTION, existingRole);
     identityService.addUser(existingUser);
@@ -588,15 +476,6 @@ class IdentityServiceTest extends LocalIdentityService {
                 .sortValue(insertedUser.getPrimaryKeyRangeKey())
                 .build());
     assertThat(savedUser, is(equalTo(insertedUser)));
-  }
-
-  @Test
-  void getRoleLogsWarningWhenNotFoundExceptionIsThrown() throws InvalidEntryInternalException {
-    var logRecorder = LogRecorder.forClass(RoleService.class);
-    RoleDto nonExistingRole = EntityUtils.createRole(EntityUtils.randomRoleName());
-    attempt(() -> databaseService.getRole(nonExistingRole));
-    Assertions.assertThat(logRecorder.messages())
-        .anyMatch(message -> message.contains(ROLE_NOT_FOUND_MESSAGE));
   }
 
   @Test

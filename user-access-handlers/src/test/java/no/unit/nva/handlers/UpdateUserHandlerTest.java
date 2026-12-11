@@ -36,7 +36,6 @@ import no.unit.nva.identityservice.json.JsonConfig;
 import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.testutils.HandlerRequestBuilder;
 import no.unit.nva.useraccessservice.exceptions.InvalidEntryInternalException;
-import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
@@ -369,8 +368,7 @@ public class UpdateUserHandlerTest extends HandlerTest {
 
   @Test
   void shouldDenyAccessWhenInstitutionAdminTriesToRemoveAppAdmin()
-      throws ConflictException, NotFoundException, IOException, InvalidInputException {
-    databaseService.addRole(getAppAdminRole());
+      throws ConflictException, NotFoundException, IOException {
     var existingUser = storeUserInDatabase(sampleUserWithRoles(List.of(getAppAdminRole())));
     var userUpdate = createUserUpdateRemoveAllRoles(existingUser);
 
@@ -406,13 +404,10 @@ public class UpdateUserHandlerTest extends HandlerTest {
 
   @Test
   void shouldAllowAccessWhenInstitutionAdminTriesToEditAnAppAdminsOtherRoles()
-      throws InvalidInputException, ConflictException, NotFoundException, IOException {
+      throws ConflictException, NotFoundException, IOException {
 
     var adminRole = getAppAdminRole();
     var otherRole = getRandomRole();
-
-    databaseService.addRole(adminRole);
-    databaseService.addRole(otherRole);
 
     var existingUser = storeUserInDatabase(sampleUserWithRoles(List.of(adminRole, otherRole)));
     var userUpdate = createUserUpdateWithRoles(existingUser, List.of(adminRole));

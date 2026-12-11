@@ -105,7 +105,7 @@ abstract class InboundFederationHandlerTestBase {
     mockPersonRegistry =
         new MockPersonRegistry(
             cristinUsername, cristinPassword, wiremockUri, defaultRequestHeaders);
-    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService, identityService);
+    scenarios = new AuthenticationScenarios(mockPersonRegistry, customerService);
     personRegistry = registryWith(customerService);
 
     context = mock(Context.class);

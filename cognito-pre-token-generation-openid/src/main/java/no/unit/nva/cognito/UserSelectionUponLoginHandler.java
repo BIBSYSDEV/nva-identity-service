@@ -22,6 +22,7 @@ import com.amazonaws.services.lambda.runtime.events.CognitoUserPoolPreTokenGener
 import com.amazonaws.services.lambda.runtime.events.CognitoUserPoolPreTokenGenerationEventV2.GroupOverrideDetails;
 import com.amazonaws.services.lambda.runtime.events.CognitoUserPoolPreTokenGenerationEventV2.IdTokenGeneration;
 import com.amazonaws.services.lambda.runtime.events.CognitoUserPoolPreTokenGenerationEventV2.Response;
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Arrays;
@@ -104,6 +105,7 @@ public class UserSelectionUponLoginHandler
   }
 
   @JacocoGenerated
+  @WithSpan
   private static CognitoIdentityProviderClient defaultCognitoClient() {
     return CognitoIdentityProviderClient.builder()
         .credentialsProvider(EnvironmentVariableCredentialsProvider.create())
@@ -125,18 +127,22 @@ public class UserSelectionUponLoginHandler
     this.termsService = termsService;
   }
 
+  @WithSpan
   private static Optional<String> nonBlank(String value) {
     return Optional.ofNullable(value).filter(candidate -> !isBlank(candidate));
   }
 
+  @WithSpan
   private static String extractOrgFeideDomain(Map<String, String> userAttributes) {
     return userAttributes.get(ORG_FEIDE_DOMAIN);
   }
 
+  @WithSpan
   private static String extractFeideIdentifier(Map<String, String> userAttributes) {
     return userAttributes.get(FEIDE_ID);
   }
 
+  @WithSpan
   private static void logIfDebug(String s, Instant start) {
     if (LOGGER.isDebugEnabled()) {
       LOGGER.debug(s, Instant.now().toEpochMilli() - start.toEpochMilli());
@@ -144,6 +150,7 @@ public class UserSelectionUponLoginHandler
   }
 
   @Override
+  @WithSpan
   public CognitoUserPoolPreTokenGenerationEventV2 handleRequest(
       CognitoUserPoolPreTokenGenerationEventV2 input, Context context) {
     try {
@@ -154,10 +161,12 @@ public class UserSelectionUponLoginHandler
     }
   }
 
+  @WithSpan
   private static boolean isBackendClient(CognitoUserPoolPreTokenGenerationEventV2 input) {
     return TRIGGER_SOURCE_CLIENT_CREDENTIALS.equals(input.getTriggerSource());
   }
 
+  @WithSpan
   private CognitoUserPoolPreTokenGenerationEventV2 processInput(
       CognitoUserPoolPreTokenGenerationEventV2 input) {
     if (LOGGER.isDebugEnabled()) {
@@ -234,6 +243,7 @@ public class UserSelectionUponLoginHandler
    * token refresh uses the same rows. A password user has no link; an administrator has set its
    * cristinId claim.
    */
+  @WithSpan
   private ResolvedPerson resolvePerson(
       AuthenticationDetails authenticationDetails, Map<String, String> attributes) {
     return authenticationDetails.isFederated()
@@ -245,6 +255,7 @@ public class UserSelectionUponLoginHandler
    * The inbound federation trigger writes the link and person rows before this handler runs, so a
    * federated user without them is a data error and is refused.
    */
+  @WithSpan
   private ResolvedPerson resolveFromLink(AuthenticationDetails authenticationDetails) {
     var identity =
         identityService
@@ -253,6 +264,7 @@ public class UserSelectionUponLoginHandler
     return resolveFromLinkedPerson(authenticationDetails, identity.link(), identity.person());
   }
 
+  @WithSpan
   private ResolvedPerson resolveFromLinkedPerson(
       AuthenticationDetails authenticationDetails, IdentityLink link, LinkedPerson linkedPerson) {
     var person = toPerson(linkedPerson);
@@ -263,6 +275,7 @@ public class UserSelectionUponLoginHandler
         person, customers, users, authenticationDetails.withFeideDetailsFrom(link));
   }
 
+  @WithSpan
   private ResolvedPerson resolveFromCristinIdClaim(
       AuthenticationDetails authenticationDetails, Map<String, String> attributes) {
     var cristinId =
@@ -276,6 +289,7 @@ public class UserSelectionUponLoginHandler
     return new ResolvedPerson(person, customers, users, authenticationDetails);
   }
 
+  @WithSpan
   private static Person toPerson(LinkedPerson linkedPerson) {
     return new Person(
         linkedPerson.personId(),
@@ -285,6 +299,7 @@ public class UserSelectionUponLoginHandler
         List.of());
   }
 
+  @WithSpan
   private static Person toPerson(URI cristinId, List<UserDto> users) {
     var someUser = users.stream().findFirst();
     return new Person(
@@ -295,14 +310,17 @@ public class UserSelectionUponLoginHandler
         List.of());
   }
 
+  @WithSpan
   private static String personIdentifierOf(URI cristinId) {
     return UriWrapper.fromUri(cristinId).getLastPathElement();
   }
 
+  @WithSpan
   private Set<CustomerDto> fetchActiveCustomers(Set<URI> customerIds, Person person) {
     return ActiveCustomers.byIds(customerIds, customerService, person.getId());
   }
 
+  @WithSpan
   private List<UserDto> fetchUsersForCustomers(Person person, Set<CustomerDto> customers) {
     return customers.stream()
         .map(customer -> fetchUserForCustomer(person, customer))
@@ -314,6 +332,7 @@ public class UserSelectionUponLoginHandler
    * A remembered customer without a user entry gives no access. The inbound federation trigger
    * recreates the entry at the next login.
    */
+  @WithSpan
   private static Set<CustomerDto> customersWithUserEntry(
       Set<CustomerDto> customers, List<UserDto> users) {
     var institutions = users.stream().map(UserDto::getInstitution).collect(Collectors.toSet());
@@ -327,6 +346,7 @@ public class UserSelectionUponLoginHandler
    * with a consistent read. Entries created before that scheme keep the Feide identifier as
    * username, so those are found through the index on the same identifiers.
    */
+  @WithSpan
   private Optional<UserDto> fetchUserForCustomer(Person person, CustomerDto customer) {
     var username =
         UserEntriesCreatorForPerson.usernameFor(person.getIdentifier(), customer.getCristinId());
@@ -335,6 +355,7 @@ public class UserSelectionUponLoginHandler
         .or(() -> fetchUserByCristinIdentifiers(person, customer));
   }
 
+  @WithSpan
   private Optional<UserDto> fetchUserByCristinIdentifiers(Person person, CustomerDto customer) {
     return attempt(() ->
             identityService.getUserByPersonCristinIdAndCustomerCristinId(
@@ -344,6 +365,7 @@ public class UserSelectionUponLoginHandler
                 NO_USER_ENTRY_MESSAGE, person.getId(), customer.getId(), fail.getException()));
   }
 
+  @WithSpan
   private CustomerDto getCurrentCustomer(
       AuthenticationDetails authenticationDetails,
       Set<CustomerDto> customersForPerson,
@@ -373,12 +395,14 @@ public class UserSelectionUponLoginHandler
     return currentCustomer;
   }
 
+  @WithSpan
   private URI getAcceptedTerms(Person person) {
     return Optional.ofNullable(termsService.getTermsAndConditionsByPerson(person.getId()))
         .map(TermsConditionsResponse::termsConditionsUri)
         .orElse(null);
   }
 
+  @WithSpan
   private static AuthenticationDetails extractAuthenticationDetails(
       CognitoUserPoolPreTokenGenerationEventV2 input) {
     var attributes = input.getRequest().getUserAttributes();
@@ -390,6 +414,7 @@ public class UserSelectionUponLoginHandler
         attributes.containsKey(IDENTITIES_ATTRIBUTE));
   }
 
+  @WithSpan
   private UserDto getCurrentUser(CustomerDto currentCustomer, Collection<UserDto> users) {
     if (isNull(currentCustomer)) {
       return null;
@@ -400,16 +425,19 @@ public class UserSelectionUponLoginHandler
         .orElseThrow(fail -> handleUserNotFoundError(currentCustomerId));
   }
 
+  @WithSpan
   private IllegalStateException handleUserNotFoundError(URI currentCustomerId) {
     return new IllegalStateException(COULD_NOT_FIND_USER_FOR_CUSTOMER_ERROR + currentCustomerId);
   }
 
+  @WithSpan
   private UserDto filterOutUser(Collection<UserDto> users, URI currentCustomerId) {
     return users.stream()
         .filter(user -> user.getInstitution().equals(currentCustomerId))
         .collect(SingletonCollector.collect());
   }
 
+  @WithSpan
   private CustomerDto
       returnCurrentCustomerIfDefinedByFeideLoginOrPersonIsAffiliatedToExactlyOneCustomer(
           String feideDomain, Set<CustomerDto> customers) {
@@ -420,11 +448,13 @@ public class UserSelectionUponLoginHandler
         .orElse(fail -> null);
   }
 
+  @WithSpan
   private boolean selectFeideOrgIfApplicable(CustomerDto customer, String feideDomain) {
     return feideDomain == null
         || feideDomain.equalsIgnoreCase(customer.getFeideOrganizationDomain());
   }
 
+  @WithSpan
   private void updateCognitoUserAttributes(
       Collection<AttributeType> userAttributes, String userPoolId, String username) {
     final var updateUserAttributesRequest =
@@ -432,6 +462,7 @@ public class UserSelectionUponLoginHandler
     cognitoClient.adminUpdateUserAttributes(updateUserAttributesRequest);
   }
 
+  @WithSpan
   private AdminUpdateUserAttributesRequest createUpdateUserAttributesRequest(
       Collection<AttributeType> userAttributes, String userPoolId, String username) {
 
@@ -442,6 +473,7 @@ public class UserSelectionUponLoginHandler
         .build();
   }
 
+  @WithSpan
   private List<UserAccessRightForCustomer> createAccessRightForCustomer(
       List<UserDto> personUsers,
       Set<CustomerDto> customers,
@@ -454,6 +486,7 @@ public class UserSelectionUponLoginHandler
         .toList();
   }
 
+  @WithSpan
   private ClaimsAndScopeOverrideDetails buildOverrideClaims(
       List<String> groupsToOverride, List<AttributeType> userAttributes) {
     var groups =
@@ -468,6 +501,7 @@ public class UserSelectionUponLoginHandler
         .build();
   }
 
+  @WithSpan
   private IdTokenGeneration buildIdTokenGeneration(Collection<AttributeType> userAttributes) {
     var excludedClaims =
         Stream.concat(
@@ -486,14 +520,17 @@ public class UserSelectionUponLoginHandler
         .build();
   }
 
+  @WithSpan
   private static boolean shouldBeIncludedExcept(AttributeType a, List<String> excludedClaims) {
     return !excludedClaims.contains(a.name()) && nonNull(a.value()) && !a.value().isEmpty();
   }
 
+  @WithSpan
   private static boolean shouldBeIncluded(AttributeType a, List<String> includedClaims) {
     return includedClaims.contains(a.name()) && nonNull(a.value()) && !a.value().isEmpty();
   }
 
+  @WithSpan
   private AccessTokenGeneration buildAccessTokenGeneration(
       Collection<AttributeType> userAttributes) {
     var includedClaims = Arrays.asList(CLAIMS_TO_BE_INCLUDED_IN_ACCESS_TOKEN);

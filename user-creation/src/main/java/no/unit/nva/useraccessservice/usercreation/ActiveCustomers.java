@@ -1,5 +1,6 @@
 package no.unit.nva.useraccessservice.usercreation;
 
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +30,7 @@ public final class ActiveCustomers {
   private ActiveCustomers() {}
 
   /** From the person's active affiliations, as the person registry reports them. */
+  @WithSpan
   public static Set<CustomerDto> forPerson(Person person, CustomerService customerService) {
     return person.getAffiliations().stream()
         .map(Affiliation::getInstitutionId)
@@ -39,6 +41,7 @@ public final class ActiveCustomers {
   }
 
   /** From customer identifiers remembered for the person, as the link rows hold them. */
+  @WithSpan
   public static Set<CustomerDto> byIds(
       Set<URI> customerIds, CustomerService customerService, URI personId) {
     return customerIds.stream()

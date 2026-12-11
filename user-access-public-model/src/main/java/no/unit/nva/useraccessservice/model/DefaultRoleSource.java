@@ -20,6 +20,7 @@ import static nva.commons.apigateway.AccessRight.MANAGE_RESOURCE_FILES;
 import static nva.commons.apigateway.AccessRight.SUPPORT;
 
 import java.util.List;
+import java.util.Optional;
 
 public class DefaultRoleSource implements RoleSource {
 
@@ -113,5 +114,13 @@ public class DefaultRoleSource implements RoleSource {
         CURATOR_THESIS_ROLE,
         CURATOR_THESIS_EMBARGO_ROLE,
         CLINICAL_TRIAL_ADMIN_ROLE);
+  }
+
+  /** A copy that the caller may change, or empty for a deprecated role, which has no definition. */
+  public Optional<RoleDto> definitionOf(RoleName roleName) {
+    return roles().stream()
+        .filter(role -> role.getRoleName() == roleName)
+        .findFirst()
+        .map(role -> role.copy().build());
   }
 }

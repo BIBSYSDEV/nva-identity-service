@@ -576,32 +576,6 @@ Resources:
       LogGroupName: !Sub "/nva-identity-service/InitIdenitityServiceHandler/${AWS::AccountId}"
       RetentionInDays: !Ref LogRetentionInDays
 
-  MigrateCuratorsIdentityServiceHandler:
-    Type: AWS::Serverless::Function
-    Properties:
-      Description: "Migrated users that has Curator role to instead have support, doi, nvi, and file-curator"
-      LoggingConfig:
-        LogGroup: !Ref MigrateCuratorsIdentityServiceHandlerLogGroup
-      CodeUri: user-access-handlers
-      Handler: no.unit.nva.handlers.IdentityServiceMigrateCuratorHandler::handleRequest
-      Environment:
-        Variables:
-          ALLOWED_ORIGIN: !Ref AllowedOrigins
-          SIKT_CRISTIN_ID: !Ref SiktCristinId
-          ID_NAMESPACE: !Sub "https://${ApiDomain}/${CustomerDomainBasePath}"
-          COGNITO_AUTHORIZER_URLS: !GetAtt CognitoAuthorizerUrlsParameter.Value
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref UserRoleMappings
-        - DynamoDBCrudPolicy:
-            TableName: !Ref NvaCustomersTable
-
-  MigrateCuratorsIdentityServiceHandlerLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/nva-identity-service/MigrateCuratorsIdentityServiceHandler/${AWS::AccountId}"
-      RetentionInDays: !Ref LogRetentionInDays
-
   CreateExternalClientHandler:
     Type: AWS::Serverless::Function
     Properties:

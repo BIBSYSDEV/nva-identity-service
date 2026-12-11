@@ -219,7 +219,6 @@ class LinkServiceTest extends LocalIdentityService {
 
     var onePage = identityService.fetchOnePageOfUsers(scanEverything()).getRetrievedUsers();
 
-    assertThat(usernames(identityService.listAllUsers()), contains(user.getUsername()));
     assertThat(usernames(onePage), contains(user.getUsername()));
     assertThat(usernames(identityService.listUsers(institution)), contains(user.getUsername()));
     assertThat(

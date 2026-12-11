@@ -244,14 +244,70 @@ class IdentityServiceTest extends LocalIdentityService {
         .containsExactly(definedRole(RoleName.CREATOR));
   }
 
+  @Test
+  @SuppressWarnings("deprecation")
+  void shouldReadEachRoleWithItsAccessRightsFromCodeWhenTheEntryHoldsOutdatedCopies()
+      throws Exception {
+    var sampleUser = createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null);
+    usersTable.putItem(
+        entryWithRoles(
+            sampleUser,
+            outdatedRole(RoleName.DOI_CURATOR, AccessRight.MANAGE_CUSTOMERS),
+            outdatedRole(RoleName.DEPRECATED_CURATOR, AccessRight.SUPPORT)));
+
+    var rolesFromEveryRead =
+        List.of(
+            identityService.getUser(sampleUser).getRoles(),
+            identityService.fetchUserConsistently(SOME_USERNAME).orElseThrow().getRoles(),
+            onlyUser(identityService.listUsers(SOME_INSTITUTION)).getRoles(),
+            onlyUser(identityService.getUsersByCristinId(sampleUser.getCristinId())).getRoles(),
+            onlyUser(identityService.fetchOnePageOfUsers(scanEverything()).getRetrievedUsers())
+                .getRoles());
+
+    Assertions.assertThat(rolesFromEveryRead)
+        .allSatisfy(roles ->
+            Assertions.assertThat(roles).containsExactly(definedRole(RoleName.DOI_CURATOR)));
+  }
+
+  @Test
+  void shouldRewriteOutdatedRoleCopiesWhenAnUpdateChangesNothingElse() throws Exception {
+    var sampleUser = createSampleUser(SOME_USERNAME, SOME_INSTITUTION, null);
+    var storedEntry =
+        entryWithRoles(
+            sampleUser, outdatedRole(RoleName.DOI_CURATOR, AccessRight.MANAGE_CUSTOMERS));
+    usersTable.putItem(storedEntry);
+
+    identityService.updateUser(identityService.getUser(sampleUser));
+
+    Assertions.assertThat(usersTable.getItem(storedEntry).getRoles())
+        .containsExactly(RoleDb.fromRoleDto(definedRole(RoleName.DOI_CURATOR)));
+  }
+
   private static RoleDto roleNamed(RoleName roleName) {
     return RoleDto.newBuilder().withRoleName(roleName).build();
   }
 
+  private static RoleDb outdatedRole(RoleName roleName, AccessRight accessRight) {
+    return RoleDb.newBuilder().withName(roleName).withAccessRights(Set.of(accessRight)).build();
+  }
+
+  /** An entry as an earlier deployment stored it, written past the service. */
+  private static UserDao entryWithRoles(UserDto user, RoleDb... storedRoles) {
+    return UserDao.fromUserDto(user).copy().withRoles(Set.of(storedRoles)).build();
+  }
+
+  private static UserDto onlyUser(List<UserDto> users) {
+    Assertions.assertThat(users).hasSize(1);
+    return users.getFirst();
+  }
+
+  private static ScanDatabaseRequestV2 scanEverything() {
+    return new ScanDatabaseRequestV2(randomString(), 100, null);
+  }
+
   /** Writes a role row like those that remain in deployed tables, which the service must ignore. */
   private void storeStaleRoleRow(RoleName roleName, AccessRight accessRight) {
-    roleRowsTable.putItem(
-        RoleDb.newBuilder().withName(roleName).withAccessRights(Set.of(accessRight)).build());
+    roleRowsTable.putItem(outdatedRole(roleName, accessRight));
   }
 
   @DisplayName("updateUser() updates existing user with input user when input user is valid")

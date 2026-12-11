@@ -1,6 +1,7 @@
 package no.unit.nva.useraccessservice.dao;
 
 import static java.util.Objects.nonNull;
+import static java.util.function.Function.identity;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.PRIMARY_KEY_HASH_KEY;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.PRIMARY_KEY_RANGE_KEY;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARCH_USERS_BY_CRISTIN_IDENTIFIERS;
@@ -17,6 +18,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -24,7 +26,9 @@ import java.util.stream.Collectors;
 import no.unit.nva.useraccessservice.dao.UserDao.Builder;
 import no.unit.nva.useraccessservice.exceptions.InvalidEntryInternalException;
 import no.unit.nva.useraccessservice.interfaces.WithCopy;
+import no.unit.nva.useraccessservice.model.DefaultRoleSource;
 import no.unit.nva.useraccessservice.model.RoleDto;
+import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
 import no.unit.nva.useraccessservice.model.ViewingScope;
 import nva.commons.apigateway.exceptions.BadRequestException;
@@ -38,7 +42,6 @@ import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbIgnore;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbIgnoreNulls;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecondaryPartitionKey;
@@ -65,6 +68,17 @@ public class UserDao implements DynamoEntryWithRangeKey, WithCopy<Builder> {
   public static final String FEIDE_IDENTIFIER = "feideIdentifier";
   public static final String AFFILIATION_FIELD = "affiliation";
   private static final Logger logger = LoggerFactory.getLogger(UserDao.class);
+
+  /** Every entry shares these, so the map and access rights are immutable. */
+  private static final Map<RoleName, RoleDb> ROLE_DEFINITIONS =
+      new DefaultRoleSource()
+          .roles().stream()
+              .map(role ->
+                  RoleDb.newBuilder()
+                      .withName(role.getRoleName())
+                      .withAccessRights(Set.copyOf(role.getAccessRights()))
+                      .build())
+              .collect(Collectors.toUnmodifiableMap(RoleDb::getName, identity()));
 
   private String username;
   private URI institution;
@@ -144,14 +158,26 @@ public class UserDao implements DynamoEntryWithRangeKey, WithCopy<Builder> {
 
   private static List<RoleDto> extractRoles(UserDao userDao) {
     return Optional.ofNullable(userDao).stream()
-        .flatMap(user -> user.getRolesNonNull().stream())
+        .flatMap(user -> user.rolesFromCode().stream())
         .map(attempt(RoleDb::toRoleDto))
         .map(attempt -> attempt.orElseThrow(UserDao::unexpectedException))
         .collect(Collectors.toList());
   }
 
-  @DynamoDbIgnore
-  public Set<RoleDb> getRolesNonNull() {
+  /** A copy that holds each role as defined in code, the way the service stores entries. */
+  public UserDao withRolesFromCode() {
+    return copy().withRoles(rolesFromCode()).build();
+  }
+
+  /** Drops the deprecated roles, which have no definition in code. */
+  private Set<RoleDb> rolesFromCode() {
+    return getRolesNonNull().stream()
+        .map(role -> ROLE_DEFINITIONS.get(role.getName()))
+        .filter(Objects::nonNull)
+        .collect(Collectors.toSet());
+  }
+
+  private Set<RoleDb> getRolesNonNull() {
     return nonNull(roles) ? roles : Collections.emptySet();
   }
 

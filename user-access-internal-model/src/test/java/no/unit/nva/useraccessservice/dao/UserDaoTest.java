@@ -1,10 +1,10 @@
 package no.unit.nva.useraccessservice.dao;
 
+import static no.unit.nva.RandomUserDataGenerator.definedRole;
 import static no.unit.nva.RandomUserDataGenerator.randomCristinOrgId;
 import static no.unit.nva.RandomUserDataGenerator.randomRoleName;
 import static no.unit.nva.RandomUserDataGenerator.randomViewingScope;
 import static no.unit.nva.hamcrest.DoesNotHaveEmptyValues.doesNotHaveEmptyValues;
-import static no.unit.nva.testutils.RandomDataGenerator.randomElement;
 import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static no.unit.nva.useraccessservice.dao.EntityUtils.createUserWithRolesAndInstitution;
@@ -34,7 +34,6 @@ import no.unit.nva.useraccessservice.exceptions.InvalidEntryInternalException;
 import no.unit.nva.useraccessservice.model.RoleDto;
 import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
-import nva.commons.apigateway.AccessRight;
 import nva.commons.apigateway.exceptions.BadRequestException;
 import nva.commons.core.attempt.Try;
 import nva.commons.logutils.LogRecorder;
@@ -242,9 +241,9 @@ class UserDaoTest {
     return List.of(randomRole(), randomRole());
   }
 
+  /** A role as the service stores it, since reads take the access rights from code. */
   private RoleDb randomRole() {
-    Set<AccessRight> accessRight = Set.of(randomElement(AccessRight.values()));
-    return RoleDb.newBuilder().withName(randomRoleName()).withAccessRights(accessRight).build();
+    return RoleDb.fromRoleDto(definedRole(randomRoleName()));
   }
 
   @Test

@@ -5,7 +5,6 @@ plugins {
 dependencies {
     api(libs.aws.sdk2.cognitoidentityprovider)
     api(nvaCatalog.aws.lambda.core)
-    api(nvaCatalog.jackson.annotations)
     api(nvaCatalog.jackson.databind)
     api(nvaLibs.apigateway)
     api(nvaLibs.core)

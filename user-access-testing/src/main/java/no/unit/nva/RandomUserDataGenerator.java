@@ -25,11 +25,11 @@ public final class RandomUserDataGenerator {
   /** Starts above every institution number the tests write out, such as 185 and 20754. */
   private static final AtomicInteger NEXT_INSTITUTION_NUMBER = new AtomicInteger(100_000);
 
-  private static final List<RoleDto> DEFINED_ROLES = new DefaultRoleSource().roles();
+  private static final DefaultRoleSource ROLE_DEFINITIONS = new DefaultRoleSource();
 
   /** Only the roles defined in code, since a stored user loses any other role. */
   private static final List<RoleName> DEFINED_ROLE_NAMES =
-      DEFINED_ROLES.stream().map(RoleDto::getRoleName).toList();
+      ROLE_DEFINITIONS.roles().stream().map(RoleDto::getRoleName).toList();
 
   private RandomUserDataGenerator() {
     // NO-OP
@@ -54,13 +54,8 @@ public final class RandomUserDataGenerator {
     return String.valueOf(NEXT_INSTITUTION_NUMBER.getAndIncrement());
   }
 
-  /** A copy of the role as a stored user gets it, since some tests change the roles they use. */
   public static RoleDto definedRole(RoleName roleName) {
-    return DEFINED_ROLES.stream()
-        .filter(role -> role.getRoleName() == roleName)
-        .findFirst()
-        .map(role -> role.copy().build())
-        .orElseThrow();
+    return ROLE_DEFINITIONS.definitionOf(roleName).orElseThrow();
   }
 
   public static RoleName randomRoleName() {

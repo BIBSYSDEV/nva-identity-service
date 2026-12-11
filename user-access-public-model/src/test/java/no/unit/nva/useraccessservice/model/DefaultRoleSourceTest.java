@@ -24,13 +24,12 @@ import static org.hamcrest.collection.IsIterableContainingInAnyOrder.containsInA
 
 import java.util.Arrays;
 import java.util.List;
-import nva.commons.core.SingletonCollector;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 public class DefaultRoleSourceTest {
 
-  private final RoleSource roleSource;
+  private final DefaultRoleSource roleSource;
 
   public DefaultRoleSourceTest() {
     this.roleSource = new DefaultRoleSource();
@@ -44,9 +43,24 @@ public class DefaultRoleSourceTest {
   }
 
   private RoleDto getRoleByName(RoleName roleName) {
-    return roleSource.roles().stream()
-        .filter(role -> role.getRoleName().equals(roleName))
-        .collect(SingletonCollector.collect());
+    return roleSource.definitionOf(roleName).orElseThrow();
+  }
+
+  @Test
+  void shouldHandOutACopyThatTheCallerCanChangeWithoutChangingTheDefinition() {
+    roleSource
+        .definitionOf(RoleName.CREATOR)
+        .orElseThrow()
+        .setAccessRights(List.of(MANAGE_CUSTOMERS));
+
+    Assertions.assertThat(getRoleByName(RoleName.CREATOR).getAccessRights())
+        .containsExactly(MANAGE_OWN_RESOURCES);
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void shouldHaveNoDefinitionForADeprecatedRole() {
+    Assertions.assertThat(roleSource.definitionOf(RoleName.DEPRECATED_CURATOR)).isEmpty();
   }
 
   @Test

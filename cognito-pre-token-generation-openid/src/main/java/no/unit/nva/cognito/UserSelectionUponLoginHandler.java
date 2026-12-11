@@ -127,17 +127,14 @@ public class UserSelectionUponLoginHandler
     this.termsService = termsService;
   }
 
-  @WithSpan
   private static Optional<String> nonBlank(String value) {
     return Optional.ofNullable(value).filter(candidate -> !isBlank(candidate));
   }
 
-  @WithSpan
   private static String extractOrgFeideDomain(Map<String, String> userAttributes) {
     return userAttributes.get(ORG_FEIDE_DOMAIN);
   }
 
-  @WithSpan
   private static String extractFeideIdentifier(Map<String, String> userAttributes) {
     return userAttributes.get(FEIDE_ID);
   }
@@ -448,7 +445,6 @@ public class UserSelectionUponLoginHandler
         .orElse(fail -> null);
   }
 
-  @WithSpan
   private boolean selectFeideOrgIfApplicable(CustomerDto customer, String feideDomain) {
     return feideDomain == null
         || feideDomain.equalsIgnoreCase(customer.getFeideOrganizationDomain());
@@ -520,12 +516,10 @@ public class UserSelectionUponLoginHandler
         .build();
   }
 
-  @WithSpan
   private static boolean shouldBeIncludedExcept(AttributeType a, List<String> excludedClaims) {
     return !excludedClaims.contains(a.name()) && nonNull(a.value()) && !a.value().isEmpty();
   }
 
-  @WithSpan
   private static boolean shouldBeIncluded(AttributeType a, List<String> includedClaims) {
     return includedClaims.contains(a.name()) && nonNull(a.value()) && !a.value().isEmpty();
   }

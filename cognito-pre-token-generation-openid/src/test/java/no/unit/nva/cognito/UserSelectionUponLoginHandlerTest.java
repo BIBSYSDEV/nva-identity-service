@@ -92,6 +92,7 @@ import no.unit.nva.stubs.FakeContext;
 import no.unit.nva.stubs.FakeSecretsManagerClient;
 import no.unit.nva.stubs.WiremockHttpClient;
 import no.unit.nva.useraccessservice.constants.ServiceConstants;
+import no.unit.nva.useraccessservice.dao.RoleDb;
 import no.unit.nva.useraccessservice.dao.UserDao;
 import no.unit.nva.useraccessservice.exceptions.InvalidInputException;
 import no.unit.nva.useraccessservice.model.ClientDto;
@@ -131,6 +132,7 @@ import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminUpdateUserAttributesRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AttributeType;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
@@ -1444,30 +1446,68 @@ class UserSelectionUponLoginHandlerTest {
     var user =
         scenarios.createUsersForAllActiveAffiliations(person, identityService).stream()
             .collect(SingletonCollector.collect());
-    var outdatedDoiCurator =
-        definedRole(RoleName.DOI_CURATOR)
-            .copy()
-            .withAccessRights(Set.of(AccessRight.MANAGE_DOI, AccessRight.MANAGE_CUSTOMERS))
-            .build();
-    writeEntryDirectly(user.copy().withRoles(Set.of(outdatedDoiCurator)).build());
+    writeEntryDirectly(user.copy().withRoles(Set.of(outdatedDoiCurator())).build());
     termsAndConditionsService.updateTermsAndConditions(
         user.getCristinId(), TERMS_URI, user.getUsername());
 
     var response = handler.handleRequest(newLoginEvent(person, LoginEventType.FEIDE), context);
 
-    var definedAccessRights =
-        definedRole(RoleName.DOI_CURATOR).getAccessRights().toArray(AccessRight[]::new);
-    assertIdTokenContainsGroupAccessRightClaims(user, response, definedAccessRights);
-    assertUserAccessRightsAreUpdated(user, definedAccessRights);
+    assertIdTokenContainsGroupAccessRightClaims(user, response, definedDoiCuratorRights());
+    assertStoredAccessRights(user, definedDoiCuratorRights());
   }
 
-  /** Bypasses the identity service, which would give the roles their rights from code. */
+  @Test
+  void shouldGiveARefreshedTokenTheAccessRightsFromCodeWhenTheEntryHoldsOutdatedOnes()
+      throws NotFoundException {
+    var person = scenarios.personWithExactlyOneActiveEmployment().nin();
+    var user =
+        scenarios.createUsersForAllActiveAffiliations(person, identityService).stream()
+            .collect(SingletonCollector.collect());
+    termsAndConditionsService.updateTermsAndConditions(
+        user.getCristinId(), TERMS_URI, user.getUsername());
+    var login = newLoginEvent(person, LoginEventType.FEIDE);
+    handler.handleRequest(login, context);
+    var refresh = refreshFor(login);
+    refresh
+        .getRequest()
+        .getUserAttributes()
+        .put(CURRENT_CUSTOMER_CLAIM, extractClaimFromCognitoUpdateRequest(CURRENT_CUSTOMER_CLAIM));
+    writeEntryDirectly(user.copy().withRoles(Set.of(outdatedDoiCurator())).build());
+
+    var response = handler.handleRequest(refresh, context);
+
+    assertIdTokenContainsGroupAccessRightClaims(user, response, definedDoiCuratorRights());
+  }
+
+  private static RoleDto outdatedDoiCurator() {
+    return definedRole(RoleName.DOI_CURATOR)
+        .copy()
+        .withAccessRights(Set.of(AccessRight.MANAGE_DOI, AccessRight.MANAGE_CUSTOMERS))
+        .build();
+  }
+
+  private static AccessRight[] definedDoiCuratorRights() {
+    return definedRole(RoleName.DOI_CURATOR).getAccessRights().toArray(AccessRight[]::new);
+  }
+
+  /** Bypasses the identity service, which gives the roles their rights from code. */
   private void writeEntryDirectly(UserDto user) {
-    DynamoDbEnhancedClient.builder()
+    usersTable().putItem(UserDao.fromUserDto(user));
+  }
+
+  /** Reads the stored role copies, which the identity service replaces with the code's. */
+  private void assertStoredAccessRights(UserDto user, AccessRight... accessRights) {
+    var storedRoles = usersTable().getItem(UserDao.fromUserDto(user)).getRoles();
+    Assertions.assertThat(storedRoles)
+        .flatMap(RoleDb::getAccessRights)
+        .containsExactlyInAnyOrder(accessRights);
+  }
+
+  private DynamoDbTable<UserDao> usersTable() {
+    return DynamoDbEnhancedClient.builder()
         .dynamoDbClient(identityServiceDb.getDynamoDbClient())
         .build()
-        .table(IdentityService.Constants.USERS_AND_ROLES_TABLE, UserDao.TABLE_SCHEMA)
-        .putItem(UserDao.fromUserDto(user));
+        .table(IdentityService.Constants.USERS_AND_ROLES_TABLE, UserDao.TABLE_SCHEMA);
   }
 
   @Test
@@ -1512,12 +1552,6 @@ class UserSelectionUponLoginHandlerTest {
         claimName + " should contain comma separated values in any order",
         actualAsSet,
         containsInAnyOrder(expected));
-  }
-
-  private void assertUserAccessRightsAreUpdated(UserDto user, AccessRight... accessRights)
-      throws NotFoundException {
-    var updatedUser = identityService.getUser(user);
-    assertThat(updatedUser.getAccessRights(), containsInAnyOrder(accessRights));
   }
 
   private void assertIdTokenContainsGroupAccessRightClaims(

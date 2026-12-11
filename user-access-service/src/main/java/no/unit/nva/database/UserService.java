@@ -1,7 +1,5 @@
 package no.unit.nva.database;
 
-import static java.util.Objects.nonNull;
-import static java.util.function.Function.identity;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARCH_USERS_BY_CRISTIN_IDENTIFIERS;
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARCH_USERS_BY_INSTITUTION_INDEX_NAME;
 import static nva.commons.core.attempt.Try.attempt;
@@ -9,16 +7,11 @@ import static nva.commons.core.attempt.Try.attempt;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import no.unit.nva.database.IdentityService.Constants;
-import no.unit.nva.useraccessservice.dao.RoleDb;
 import no.unit.nva.useraccessservice.dao.UserDao;
-import no.unit.nva.useraccessservice.model.DefaultRoleSource;
-import no.unit.nva.useraccessservice.model.RoleName;
 import no.unit.nva.useraccessservice.model.UserDto;
 import nva.commons.apigateway.exceptions.ConflictException;
 import nva.commons.apigateway.exceptions.NotFoundException;
@@ -36,17 +29,6 @@ public class UserService extends DatabaseSubService {
   public static final String USER_NOT_FOUND_MESSAGE = "Could not find user with username: ";
   public static final String USER_ALREADY_EXISTS_ERROR_MESSAGE = "User already exists: ";
   public static final URI EMPTY_CRISTIN_ORG_ID = null;
-
-  /** Every entry the Lambda writes shares these, so the map and access rights are immutable. */
-  private static final Map<RoleName, RoleDb> ROLE_DEFINITIONS =
-      new DefaultRoleSource()
-          .roles().stream()
-              .map(role ->
-                  RoleDb.newBuilder()
-                      .withName(role.getRoleName())
-                      .withAccessRights(Set.copyOf(role.getAccessRights()))
-                      .build())
-              .collect(Collectors.toUnmodifiableMap(RoleDb::getName, identity()));
 
   private final DynamoDbTable<UserDao> table;
   private final DynamoDbIndex<UserDao> cristinCredentialsIndex;
@@ -73,16 +55,15 @@ public class UserService extends DatabaseSubService {
   }
 
   private Optional<UserDto> getUserAsOptional(UserDto queryObject) {
-    UserDto searchResult = attemptToFetchObject(queryObject);
-    return Optional.ofNullable(searchResult);
+    return fetchStoredEntry(queryObject).map(UserDao::toUserDto);
   }
 
-  private UserDto attemptToFetchObject(UserDto queryObject) {
-    UserDao userDao =
+  private Optional<UserDao> fetchStoredEntry(UserDto queryObject) {
+    var storedEntry =
         attempt(() -> UserDao.fromUserDto(queryObject))
             .map(this::fetchItem)
             .orElseThrow(DatabaseSubService::handleError);
-    return nonNull(userDao) ? userDao.toUserDto() : null;
+    return Optional.ofNullable(storedEntry);
   }
 
   private UserDao fetchItem(UserDao userDao) {
@@ -130,26 +111,9 @@ public class UserService extends DatabaseSubService {
    */
   public UserDto addUser(UserDto user) throws ConflictException {
     checkUserDoesNotAlreadyExist(user);
-    UserDao databaseEntryWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(user));
-    table.putItem(databaseEntryWithSyncedRoles);
-    return databaseEntryWithSyncedRoles.toUserDto();
-  }
-
-  private UserDao syncRoleDetails(UserDao updateObject) {
-    return userWithSyncedRoles(updateObject);
-  }
-
-  private UserDao userWithSyncedRoles(UserDao currentUser) {
-    List<RoleDb> roles = currentRoles(currentUser);
-    return currentUser.copy().withRoles(roles).build();
-  }
-
-  /** Each role as defined in code, which drops the deprecated roles that have no definition. */
-  private static List<RoleDb> currentRoles(UserDao currentUser) {
-    return currentUser.getRolesNonNull().stream()
-        .map(role -> ROLE_DEFINITIONS.get(role.getName()))
-        .filter(Objects::nonNull)
-        .collect(Collectors.toList());
+    var entryWithRolesFromCode = UserDao.fromUserDto(user).withRolesFromCode();
+    table.putItem(entryWithRolesFromCode);
+    return entryWithRolesFromCode.toUserDto();
   }
 
   private void checkUserDoesNotAlreadyExist(UserDto user) throws ConflictException {
@@ -170,26 +134,25 @@ public class UserService extends DatabaseSubService {
    * @throws NotFoundException when there is no user with the same username in the database.
    */
   public UserDto updateUser(UserDto updateObject) throws NotFoundException {
-    var existingUser = getExistingUserOrSendNotFoundError(updateObject);
-    var updatedObjectWithSyncedRoles = syncRoleDetails(UserDao.fromUserDto(updateObject));
-    if (userHasChanged(existingUser, updatedObjectWithSyncedRoles)) {
-      updateTable(updatedObjectWithSyncedRoles);
+    var storedEntry = getStoredEntryOrSendNotFoundError(updateObject);
+    var desiredEntry = UserDao.fromUserDto(updateObject).withRolesFromCode();
+    if (entryHasChanged(storedEntry, desiredEntry)) {
+      table.putItem(desiredEntry);
     }
-    return updatedObjectWithSyncedRoles.toUserDto();
+    return desiredEntry.toUserDto();
   }
 
-  private UserDto getExistingUserOrSendNotFoundError(UserDto queryObject) throws NotFoundException {
-    return getUserAsOptional(queryObject)
+  private UserDao getStoredEntryOrSendNotFoundError(UserDto queryObject) throws NotFoundException {
+    return fetchStoredEntry(queryObject)
         .orElseThrow(
             () -> new NotFoundException(USER_NOT_FOUND_MESSAGE + queryObject.getUsername()));
   }
 
-  private boolean userHasChanged(UserDto existingUser, UserDao desiredUpdateWithSyncedRoles) {
-    return !desiredUpdateWithSyncedRoles.equals(UserDao.fromUserDto(existingUser));
-  }
-
-  private void updateTable(UserDao userUpdateWithSyncedRoles) {
-    table.putItem(userUpdateWithSyncedRoles);
+  /** Also rewrites outdated role copies, which reads hide since they take roles from code. */
+  private static boolean entryHasChanged(UserDao storedEntry, UserDao desiredEntry) {
+    var storedEntryAsRead = UserDao.fromUserDto(storedEntry.toUserDto());
+    return !desiredEntry.equals(storedEntryAsRead)
+        || !Objects.equals(desiredEntry.getRoles(), storedEntry.getRoles());
   }
 
   public List<UserDto> getUsersByByCristinId(URI cristinPersonId) {

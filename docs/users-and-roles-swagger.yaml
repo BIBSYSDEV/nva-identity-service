@@ -25,31 +25,6 @@ paths:
         responses: {}
         httpMethod: POST
         type: aws_proxy
-  /roles/{role}:
-    get:
-      summary: Gets an existing Role
-      operationId: getRole
-      security:
-        - CognitoUserPool: ["https://api.nva.unit.no/scopes/backend", "https://api.nva.unit.no/scopes/frontend"]
-      parameters:
-        - in: path
-          name: role
-          schema:
-            type: string
-          required: true
-      responses:
-        "200":
-          description: Successful fetching of role. Returns the requested role
-          content:
-            "application/json":
-              schema:
-                $ref: "#/components/schemas/Role"
-      x-amazon-apigateway-integration:
-        uri:
-          Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetRoleHandler.Arn}/invocations
-        responses: {}
-        httpMethod: POST
-        type: aws_proxy
   /users:
     post:
       summary: Create user

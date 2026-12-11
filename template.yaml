@@ -333,34 +333,6 @@ Resources:
           Parameters:
             Location: ./docs/users-and-roles-swagger.yaml
 
-  GetRoleHandler:
-    Type: AWS::Serverless::Function
-    Properties:
-      LoggingConfig:
-        LogGroup: !Ref GetRoleHandlerLogGroup
-      CodeUri: user-access-handlers
-      Handler: no.unit.nva.handlers.GetRoleHandler::handleRequest
-      Environment:
-        Variables:
-          ALLOWED_ORIGIN: !Ref AllowedOrigins
-          COGNITO_AUTHORIZER_URLS: !GetAtt CognitoAuthorizerUrlsParameter.Value
-      Policies:
-        - DynamoDBReadPolicy:
-            TableName: !Ref UserRoleMappings
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            Path: /roles/{role}
-            Method: get
-            RestApiId: !Ref UsersAndRolesApi
-
-  GetRoleHandlerLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/nva-identity-service/GetRoleHandler/${AWS::AccountId}"
-      RetentionInDays: !Ref LogRetentionInDays
-
   CreateUserHandler:
     Type: AWS::Serverless::Function
     Properties:

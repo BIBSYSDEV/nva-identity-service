@@ -22,7 +22,7 @@ import static nva.commons.apigateway.AccessRight.SUPPORT;
 import java.util.List;
 import java.util.Optional;
 
-public class DefaultRoleSource implements RoleSource {
+public class DefaultRoleSource {
 
   public static final RoleDto PUBLISHING_CURATOR_ROLE =
       RoleDto.newBuilder()
@@ -99,7 +99,6 @@ public class DefaultRoleSource implements RoleSource {
           .withAccessRights(List.of(MANAGE_CLINICAL_TRIALS_ALL, MANAGE_ALL_PROJECTS))
           .build();
 
-  @Override
   public List<RoleDto> roles() {
     return List.of(
         CREATOR_ROLE,

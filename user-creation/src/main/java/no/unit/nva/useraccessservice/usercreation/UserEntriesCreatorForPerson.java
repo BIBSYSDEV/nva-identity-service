@@ -5,6 +5,7 @@ import static java.util.Objects.nonNull;
 import static java.util.function.Function.identity;
 import static nva.commons.core.attempt.Try.attempt;
 
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
@@ -37,6 +38,7 @@ public class UserEntriesCreatorForPerson {
     this.identityService = identityService;
   }
 
+  @WithSpan
   public List<UserDto> createUsers(UserCreationContext context) {
     return createOrFetchUserEntriesForPerson(context);
   }

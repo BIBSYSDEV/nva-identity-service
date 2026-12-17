@@ -7,6 +7,7 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static nva.commons.core.attempt.Try.attempt;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,13 +37,14 @@ class SecretManagerDoiAgentDaoTest {
   }
 
   @Test
-  void shouldFailDeserialize() {
+  void shouldFailDeserializeWithoutInputInMessage() {
 
     var json = randomString();
     var exception =
         assertThrows(BadRequestException.class, () -> SecretManagerDoiAgentDao.fromJson(json));
 
     assertEquals(BadRequestException.class, exception.getClass());
+    assertFalse(exception.getMessage().contains(json));
   }
 
   @Test

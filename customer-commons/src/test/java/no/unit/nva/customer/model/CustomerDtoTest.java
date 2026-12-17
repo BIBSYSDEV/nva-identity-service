@@ -17,6 +17,7 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomUri;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
+import static org.hamcrest.core.IsNot.not;
 import static org.hamcrest.core.StringContains.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -98,11 +99,11 @@ class CustomerDtoTest {
   }
 
   @Test
-  void shouldThrowBadRequestWhenFailingToDeserializeDoiAgent() {
+  void shouldThrowBadRequestWithoutInputWhenFailingToDeserializeDoiAgent() {
     String invalidJson = randomString();
     Executable action = () -> DoiAgentDto.fromJson(invalidJson);
     var exception = assertThrows(BadRequestException.class, action);
-    assertThat(exception.getMessage(), containsString(invalidJson));
+    assertThat(exception.getMessage(), not(containsString(invalidJson)));
   }
 
   @Test
@@ -120,11 +121,11 @@ class CustomerDtoTest {
   }
 
   @Test
-  void shouldThrowBadRequestExceptionWhenFailingToDeserialize() {
+  void shouldThrowBadRequestExceptionWithoutInputWhenFailingToDeserialize() {
     String invalidJson = randomString();
     Executable action = () -> CustomerDto.fromJson(invalidJson);
     var exception = assertThrows(BadRequestException.class, action);
-    assertThat(exception.getMessage(), containsString(invalidJson));
+    assertThat(exception.getMessage(), not(containsString(invalidJson)));
   }
 
   @Test

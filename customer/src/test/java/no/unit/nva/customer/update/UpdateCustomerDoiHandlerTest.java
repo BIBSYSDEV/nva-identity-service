@@ -8,6 +8,7 @@ import static no.unit.nva.testutils.RandomDataGenerator.randomString;
 import static nva.commons.apigateway.AccessRight.MANAGE_CUSTOMERS;
 import static nva.commons.apigateway.AccessRight.MANAGE_NVI;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsEqual.equalTo;
@@ -29,6 +30,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import no.unit.nva.customer.model.CustomerDto;
 import no.unit.nva.customer.model.CustomerDto.DoiAgentDto;
 import no.unit.nva.customer.model.SecretManagerDoiAgentDao;
@@ -40,10 +42,13 @@ import no.unit.nva.testutils.HandlerRequestBuilder;
 import nva.commons.apigateway.GatewayResponse;
 import nva.commons.apigateway.exceptions.ApiGatewayException;
 import nva.commons.apigateway.exceptions.NotFoundException;
+import nva.commons.logutils.LogRecorder;
 import nva.commons.secrets.SecretsReader;
 import nva.commons.secrets.SecretsWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.zalando.problem.Problem;
 
@@ -212,6 +217,30 @@ class UpdateCustomerDoiHandlerTest {
   void failUpdateRequestReturnsBadRequestWhenARequestWithAInvalidIdentifier() throws IOException {
     var response = sendRequest(createRequestWithInvalidUuid(null), Problem.class);
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
+  }
+
+  @ParameterizedTest
+  @MethodSource("unparsableDoiAgentBodies")
+  void shouldNotIncludePasswordInResponseOrLogWhenBodyCannotBeParsed(String bodyTemplate)
+      throws IOException {
+    var logRecorder = LogRecorder.forRoot(UpdateCustomerDoiHandlerTest.class);
+    var password = "secret" + randomString();
+    var body = bodyTemplate.formatted(password);
+
+    var response =
+        sendRequest(createRequest(existingCustomer.getIdentifier(), body), Problem.class);
+
+    assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
+    assertThat(response.getBody(), not(containsString(password)));
+    assertThat(logRecorder.asString(), not(containsString(password)));
+    assertThat(logRecorder.asString(), containsString("Could not parse DOI agent"));
+  }
+
+  private static Stream<String> unparsableDoiAgentBodies() {
+    return Stream.of(
+        "{\"username\": \"user\", \"password\": \"%s\"",
+        "{\"username\": \"user\", \"password\": %s}",
+        "{\"id\": \"not a uri\", \"password\": \"%s\"}");
   }
 
   private <T> InputStream createRequestWithInvalidUuid(T body) throws JsonProcessingException {

@@ -48,6 +48,7 @@ import nva.commons.secrets.SecretsWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.zalando.problem.Problem;
@@ -221,8 +222,8 @@ class UpdateCustomerDoiHandlerTest {
 
   @ParameterizedTest
   @MethodSource("unparsableDoiAgentBodies")
-  void shouldNotIncludePasswordInResponseOrLogWhenBodyCannotBeParsed(String bodyTemplate)
-      throws IOException {
+  void shouldNotIncludePasswordInResponseOrLogWhenBodyCannotBeParsed(
+      String bodyTemplate, String expectedLoggedHint) throws IOException {
     var logRecorder = LogRecorder.forRoot(UpdateCustomerDoiHandlerTest.class);
     var password = "secret" + randomString();
     var body = bodyTemplate.formatted(password);
@@ -233,14 +234,21 @@ class UpdateCustomerDoiHandlerTest {
     assertThat(response.getStatusCode(), is(equalTo(HttpURLConnection.HTTP_BAD_REQUEST)));
     assertThat(response.getBody(), not(containsString(password)));
     assertThat(logRecorder.asString(), not(containsString(password)));
-    assertThat(logRecorder.asString(), containsString("Could not parse DOI agent"));
+    assertThat(logRecorder.asString(), containsString(expectedLoggedHint));
   }
 
-  private static Stream<String> unparsableDoiAgentBodies() {
+  private static Stream<Arguments> unparsableDoiAgentBodies() {
     return Stream.of(
-        "{\"username\": \"user\", \"password\": \"%s\"",
-        "{\"username\": \"user\", \"password\": %s}",
-        "{\"id\": \"not a uri\", \"password\": \"%s\"}");
+        Arguments.of(
+            "{\"username\": \"user\", \"password\": \"%s\"",
+            "Could not parse DOI agent: JsonEOFException (line 1, column"),
+        Arguments.of(
+            "{\"username\": \"user\", \"password\": %s}",
+            "Could not parse DOI agent: JsonParseException (line 1, column"),
+        Arguments.of(
+            "{\"id\": \"not a uri\", \"password\": \"%s\"}",
+            "Could not parse DOI agent: InvalidFormatException at"
+                + " no.unit.nva.customer.model.CustomerDto$DoiAgentDto[\"id\"] (line 1, column"));
   }
 
   private <T> InputStream createRequestWithInvalidUuid(T body) throws JsonProcessingException {

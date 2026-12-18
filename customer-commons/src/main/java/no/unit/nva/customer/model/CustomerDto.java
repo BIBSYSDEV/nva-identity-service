@@ -106,7 +106,7 @@ public class CustomerDto {
   public static CustomerDto fromJson(String json) throws BadRequestException {
     return attempt(() -> JsonConfig.readValue(json, CustomerDto.class))
         .orElseThrow(
-            fail -> new BadRequestException("Could not parse input:" + json, fail.getException()));
+            fail -> ParseFailure.badRequest("Could not parse customer", fail.getException()));
   }
 
   public static Builder builder() {
@@ -663,8 +663,8 @@ public class CustomerDto {
 
     public static DoiAgentDto fromJson(String json) throws BadRequestException {
       return attempt(() -> JsonConfig.readValue(json, DoiAgentDto.class))
-          .orElseThrow(fail ->
-              new BadRequestException("Could not parse input:" + json, fail.getException()));
+          .orElseThrow(
+              fail -> ParseFailure.badRequest("Could not parse DOI agent", fail.getException()));
     }
 
     public DoiAgentDto addId(URI doiAgentId) {

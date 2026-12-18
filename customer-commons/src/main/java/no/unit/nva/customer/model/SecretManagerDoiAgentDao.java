@@ -47,8 +47,8 @@ public class SecretManagerDoiAgentDao implements DoiAgent {
 
   public static SecretManagerDoiAgentDao fromJson(String json) throws BadRequestException {
     return attempt(() -> JsonConfig.readValue(json, SecretManagerDoiAgentDao.class))
-        .orElseThrow(
-            fail -> new BadRequestException("Could not parse input:" + json, fail.getException()));
+        .orElseThrow(fail ->
+            ParseFailure.badRequest("Could not parse DOI agent secret", fail.getException()));
   }
 
   public SecretManagerDoiAgentDao merge(SecretManagerDoiAgentDao agentDao) {

@@ -14,6 +14,7 @@ import static no.unit.nva.useraccessservice.constants.ServiceConstants.BOT_FILTE
 import static nva.commons.core.StringUtils.isBlank;
 import static nva.commons.core.attempt.Try.attempt;
 
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -286,6 +287,7 @@ public final class CristinPersonRegistry implements PersonRegistry {
   }
 
   @Override
+  @WithSpan
   public Optional<Person> fetchPersonByNin(NationalIdentityNumber nin) {
     return fetchPersonByNinFromCristin(nin).map(this::asPerson);
   }

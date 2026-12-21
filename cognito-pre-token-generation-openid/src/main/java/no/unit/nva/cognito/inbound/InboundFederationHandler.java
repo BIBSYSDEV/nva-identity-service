@@ -6,6 +6,7 @@ import static no.unit.nva.database.IdentityService.defaultIdentityService;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -101,6 +102,7 @@ public class InboundFederationHandler
   }
 
   @JacocoGenerated
+  @WithSpan
   private void primeClients() {
     var initializationType = new Environment().readEnv(ClientPriming.INITIALIZATION_TYPE_VARIABLE);
     new ClientPriming(personRegistry, identityService, customerService, clock)
@@ -120,6 +122,7 @@ public class InboundFederationHandler
   }
 
   @Override
+  @WithSpan
   public InboundFederationEvent handleRequest(InboundFederationEvent event, Context context) {
     var start = clock.instant();
     try {
@@ -138,6 +141,7 @@ public class InboundFederationHandler
     return event;
   }
 
+  @WithSpan
   private static RuntimeException asKnownFailure(String userName, RuntimeException failure) {
     if (failure instanceof IdentityServiceMissingNinException
         || failure instanceof IdentityServiceLoginNotCompletedException) {
@@ -153,6 +157,7 @@ public class InboundFederationHandler
    * answer, and any failure after the registry has answered, fails this login; it must not admit
    * the user as the person the link points to.
    */
+  @WithSpan
   private Admitted admit(FederatedLogin login) {
     var nin = Optional.ofNullable(login.nin()).orElseThrow(() -> missingNin(login));
     final Optional<Person> existingPerson;
@@ -176,6 +181,7 @@ public class InboundFederationHandler
   }
 
   /** The registry returns the existing person when another login created it in the meantime. */
+  @WithSpan
   private static Optional<Person> createPerson(
       PersonRegistry registry, FederatedLogin login, NationalIdentityNumber nin) {
     var name = Optional.ofNullable(login.name()).orElseThrow(() -> noName(login));
@@ -190,6 +196,7 @@ public class InboundFederationHandler
    * from being admitted as its previous holder. The rows are left as they are; the next login that
    * reaches the registry writes them again.
    */
+  @WithSpan
   private Admitted admitOnLink(FederatedLogin login, IdentityServiceException registryFailure) {
     var identity =
         identityService
@@ -211,12 +218,14 @@ public class InboundFederationHandler
     return new Admitted(person.personId(), LINK);
   }
 
+  @WithSpan
   private static IdentityServiceLoginNotCompletedException notAdmitted(
       FederatedLogin login, String reason, IdentityServiceException registryFailure) {
     LOGGER.error(NOT_ADMITTED_MESSAGE, login.username(), reason, registryFailure);
     return new IdentityServiceLoginNotCompletedException(registryFailure);
   }
 
+  @WithSpan
   private static IdentityServiceMissingNinException missingNin(FederatedLogin login) {
     LOGGER.warn(
         NO_NIN_MESSAGE,
@@ -227,6 +236,7 @@ public class InboundFederationHandler
     return new IdentityServiceMissingNinException();
   }
 
+  @WithSpan
   private static IdentityServiceLoginNotCompletedException noName(FederatedLogin login) {
     LOGGER.error(
         NO_NAME_MESSAGE,
@@ -241,6 +251,7 @@ public class InboundFederationHandler
    * Remembers what the registry answered, for the pre-token Lambda. The login fails if the rows
    * cannot be written: without them the pre-token Lambda has nothing to resolve the user from.
    */
+  @WithSpan
   private void writeLinkAndPersonRows(
       FederatedLogin login, Person person, Set<CustomerDto> customers, Instant registryAnswered) {
     warnIfLinkMovesToAnotherPerson(login.username(), person.getId());
@@ -254,6 +265,7 @@ public class InboundFederationHandler
   }
 
   /** Reads the link before it is written over, so a changed person can be told. */
+  @WithSpan
   private void warnIfLinkMovesToAnotherPerson(String username, URI personId) {
     identityService
         .fetchLink(username)

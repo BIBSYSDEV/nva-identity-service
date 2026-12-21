@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api(libs.aws.sdk2.cognitoidentityprovider)
+    api(libs.opentelemetry.instrumentation.annotations)
     api(nvaCatalog.aws.lambda.core)
     api(nvaCatalog.aws.lambda.events)
     api(nvaCatalog.aws.sdk2.regions)

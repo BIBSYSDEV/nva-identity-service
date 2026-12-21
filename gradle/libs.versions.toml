@@ -1,7 +1,10 @@
 [versions]
+# Matches the upstream instrumentation that the OpenTelemetry Lambda layer's agent builds on
+opentelemetry-instrumentation = "2.33.1"
 
 [libraries]
 aws-sdk2-cognitoidentityprovider = { group = 'software.amazon.awssdk', name = 'cognitoidentityprovider' }
 aws-sdk2-third-party-jackson-core = { group = 'software.amazon.awssdk', name = 'third-party-jackson-core' }
+opentelemetry-instrumentation-annotations = { group = 'io.opentelemetry.instrumentation', name = 'opentelemetry-instrumentation-annotations', version.ref = 'opentelemetry-instrumentation' }
 
 [bundles]

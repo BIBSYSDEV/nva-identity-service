@@ -4,6 +4,7 @@ import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARC
 import static no.unit.nva.useraccessservice.constants.DatabaseIndexDetails.SEARCH_USERS_BY_INSTITUTION_INDEX_NAME;
 import static nva.commons.core.attempt.Try.attempt;
 
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
@@ -74,6 +75,7 @@ public class UserService extends DatabaseSubService {
    * Fetches a user by username with a strongly consistent read, for callers that read an entry
    * right after it was written.
    */
+  @WithSpan
   public Optional<UserDto> fetchUserConsistently(String username) {
     var item = table.getItem(request -> request.key(UserDao.keyFor(username)).consistentRead(true));
     return Optional.ofNullable(item).map(UserDao::toUserDto);

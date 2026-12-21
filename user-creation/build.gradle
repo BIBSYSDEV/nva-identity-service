@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    api(libs.opentelemetry.instrumentation.annotations)
     api(nvaCatalog.jackson.annotations)
     api(nvaCatalog.zalando)
     api(nvaLibs.secrets)

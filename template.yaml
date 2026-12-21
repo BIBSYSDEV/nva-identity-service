@@ -164,6 +164,8 @@ Globals:
         # Redacted in OpenTelemetry span URLs: national_id carries the national identity number to
         # Cristin. The list replaces the agent's defaults, so it repeats them.
         OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: "national_id,AWSAccessKeyId,Signature,sig,X-Goog-Signature,X-Amz-Signature,X-Amz-Credential,X-Amz-Security-Token"
+        # The layer's wrapper turns off every instrumentation it does not list, @WithSpan included.
+        OTEL_INSTRUMENTATION_OPENTELEMETRY_INSTRUMENTATION_ANNOTATIONS_ENABLED: "true"
   Api:
     Cors:
       AllowMethods: "'POST, PUT, GET, OPTIONS, DELETE'"
